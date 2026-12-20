@@ -1,7 +1,7 @@
 import { opening } from './opening.js';
-import { Battle, tiles, zombie, tileAt, stride } from './tactics.js';
+import { Battle, tiles, tileAt } from './tactics.js';
 import { Field } from './field.js';
-import { survivor } from './art.js';
+import { survivor, zombieSprite } from './art.js';
 
 const byId = id => document.getElementById(id);
 const title = byId('title'), game = byId('game');
@@ -32,6 +32,7 @@ function drawPortrait(canvas, unit) {
   portrait.fillRect(0, 0, 29, 29);
   portrait.fillStyle = ivy ? '#45316a' : '#315372';
   for (let i = 0; i < 29; i++) portrait.fillRect(0, 28 - i, i, 1);
+  if (unit.enemy) return zombieSprite(portrait, 14, 38, 1, 0, 0, true);
   survivor(portrait, 14, 38, 1, false, 0, 0, ivy);
 }
 
@@ -39,17 +40,18 @@ function showOrder() {
   const order = byId('order');
   order.replaceChildren();
   for (let i = 0; i < 3; i++) {
-    const unit = i % 2 ? battle.teammate : battle.active;
+    const unit = battle.upcoming(i);
     const entry = document.createElement('div');
     entry.className = 'panel';
     const label = i === 0 ? 'Now' : i === 1 ? 'Next' : 'T' + (battle.turn + i);
-    entry.innerHTML = '<canvas width="29" height="29"></canvas><div><small>' + label + '</small>' + unit.name + '</div>';
+    entry.innerHTML = '<canvas width="29" height="29"></canvas><div><small>' + label + '</small>' + unit.name.replace('Zombie ', '') + '</div>';
     drawPortrait(entry.firstChild, unit);
     order.append(entry);
   }
   drawPortrait(byId('portrait'), battle.active);
   byId('name').textContent = battle.active.name;
-  byId('hp').textContent = battle.active.hp;
+  byId('speed').textContent = battle.active.speed;
+  byId('hp').textContent = battle.active.hp ?? '–';
 }
 
 let battle = null, walk = null, press = null, hintTimer, previousTime;
@@ -59,19 +61,22 @@ function refresh() {
   clearTimeout(hintTimer);
   byId('turn').textContent = 'Turn ' + String(battle.turn).padStart(2, '0');
 
-  primary.disabled = !!walk;
-  secondary.hidden = !!walk || (!battle.moved && !battle.path);
+  primary.disabled = !!walk || battle.active.enemy;
+  secondary.hidden = battle.active.enemy || !!walk || (!battle.moved && !battle.path);
   secondary.title = battle.moved ? 'Undo move' : 'Cancel selection';
   secondary.setAttribute('aria-label', secondary.title);
   secondary.innerHTML = '<i>' + icon(battle.moved ? 'undo' : 'cancel') + '</i>';
   let hint;
-  if (walk) {
+  if (battle.active.enemy) {
+    primary.textContent = 'Enemy';
+    hint = battle.active.name + (walk ? ' is moving' : ' holds position');
+  } else if (walk) {
     primary.textContent = 'Moving';
     hint = 'On the move…';
   } else if (battle.path) {
     primary.innerHTML = '<i>' + icon('boot') + '</i>Move';
     const length = battle.path.length;
-    hint = length + (length === 1 ? ' step' : ' steps') + ' / ' + stride + '   ·   Height ' + tiles[battle.target].height;
+    hint = length + (length === 1 ? ' step' : ' steps') + ' / ' + battle.active.speed + '   ·   Height ' + tiles[battle.target].height;
   } else {
     primary.innerHTML = 'End Turn<i>' + icon('next') + '</i>';
     hint = battle.moved ? 'Move complete. End your turn.' : 'Choose a blue tile';
@@ -113,22 +118,33 @@ function returnToTitle() {
   intro.reset();
 }
 
+let enemyDelay = 0;
+function advance() {
+  battle.endTurn();
+  field.hover = null;
+  showOrder();
+  field.centerOn(battle.position);
+  if (battle.active.enemy) {
+    const steps = battle.pursue();
+    walk = steps ? { steps, progress: 0 } : null;
+    enemyDelay = steps ? .14 : .36;
+  }
+}
+
 function confirm() {
-  if (!battle || walk) return;
+  if (!battle || walk || battle.active.enemy) return;
   field.hover = null;
   if (battle.path) {
     walk = { steps: battle.move(), progress: 0 };
   } else {
-    battle.endTurn();
-    showOrder();
-    field.centerOn(battle.position);
+    advance();
   }
   refresh();
   canvas.focus({ preventScroll: true });
 }
 
 function cancel() {
-  if (!battle || walk) return;
+  if (!battle || walk || battle.active.enemy) return;
   if (battle.moved) {
     battle.undo();
     field.centerOn(battle.position);
@@ -139,13 +155,12 @@ function cancel() {
 }
 
 function choose(id) {
-  if (walk) return;
+  if (walk || battle.active.enemy) return;
   if (id === null || id === battle.position) {
     battle.select(null);
     refresh();
   } else if (battle.moved) notice('End your turn to move again');
-  else if (id === zombie) notice('Training zombie · Stationary');
-  else if (id === battle.teammate.position) notice(battle.teammate.name + ' moves next');
+  else if (battle.units.some(unit => unit.position === id)) notice(battle.units.find(unit => unit.position === id).name);
   else if (tiles[id].object) notice('This tile is blocked');
   else if (!battle.routes.has(id)) notice('Out of range');
   else if (id === battle.target) confirm();
@@ -201,7 +216,7 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.repeat) startGame();
     return;
   }
-  if (walk) return;
+  if (walk || battle.active.enemy) return;
   const directions = { ArrowLeft: [-1,0], ArrowUp: [0,-1], ArrowDown: [0,1], ArrowRight: [1,0] };
   if (event.key === 'Escape') {
     if (battle.path || battle.moved) cancel();
@@ -235,6 +250,13 @@ function frame(now) {
   const dt = Math.min(.08, (now - (previousTime ?? now)) / 1000);
   previousTime = now;
   if (!battle) return intro.draw(dt);
+  if (battle.active.enemy && !walk) {
+    enemyDelay -= dt;
+    if (enemyDelay <= 0) {
+      advance();
+      refresh();
+    }
+  }
   if (walk) {
     walk.progress += dt * 4.6;
     if (walk.progress >= walk.steps.length - 1) {

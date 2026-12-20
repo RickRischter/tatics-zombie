@@ -14,11 +14,17 @@ export const heights = Array.from({ length: size }, (_, y) =>
   Array.from({ length: size }, (_, x) => ridges[y >> 1][x >> 1]));
 export const stride = 4;
 export const start = 11 * size + 4;
-export const zombie = 4 * size + 11;
+const enemies = [
+  ['Ana', 11, 4], ['Bob', 3, 4], ['Carl', 13, 10],
+  ['Dana', 7, 2], ['Eli', 11, 14],
+].map(([name, x, y]) => ({
+  name: 'Zombie ' + name, position: y * size + x, enemy: true, speed: 2, facing: -1,
+}));
 
 export const squad = [
-  { name: 'Finn', position: start, hp: 100, facing: 1 },
-  { name: 'Ivy', position: 12 * size + 7, hp: 100, facing: 1 },
+  { name: 'Finn', speed: 4, position: start, hp: 100, facing: 1 },
+  { name: 'Ivy', speed: 5, position: 12 * size + 7, hp: 100, facing: 1 },
+  ...enemies,
 ];
 
 const objects = new Map();
@@ -42,7 +48,7 @@ export function tileAt(x, y) {
 
 // Breadth-first search gives a shortest legal route to each destination.
 // Routes exclude their starting tile, so route.length is also the movement cost.
-export function routesFrom(origin, limit = stride, occupied = null) {
+export function routesFrom(origin, limit = stride, occupied = new Set()) {
   const routes = new Map([[origin, []]]);
   const queue = [origin];
   for (let i = 0; i < queue.length; i++) {
@@ -51,7 +57,7 @@ export function routesFrom(origin, limit = stride, occupied = null) {
     const path = routes.get(current);
     if (path.length >= limit) continue;
     for (const next of [tileAt(x + 1, y), tileAt(x, y - 1), tileAt(x - 1, y), tileAt(x, y + 1)]) {
-      if (!next || next.object || next.id === zombie || next.id === occupied || routes.has(next.id)) continue;
+      if (!next || next.object || occupied.has(next.id) || routes.has(next.id)) continue;
       if (Math.abs(next.height - height) > 1) continue;
       routes.set(next.id, [...path, next.id]);
       queue.push(next.id);
@@ -68,8 +74,8 @@ export class Battle {
     this.beginTurn();
   }
 
-  get active() { return this.units[(this.turn - 1) % 2]; }
-  get teammate() { return this.units[this.turn % 2]; }
+  get active() { return this.upcoming(0); }
+  upcoming(offset) { return this.units[(this.turn - 1 + offset) % this.units.length]; }
   get position() { return this.active.position; }
   set position(value) { this.active.position = value; }
   get facing() { return this.active.facing; }
@@ -78,7 +84,8 @@ export class Battle {
   beginTurn() {
     this.origin = this.position;
     this.initialFacing = this.facing;
-    this.routes = routesFrom(this.position, stride, this.teammate.position);
+    const blocked = new Set(this.units.map(unit => unit.position));
+    this.routes = routesFrom(this.position, this.active.enemy ? tiles.length : this.active.speed, blocked);
     this.target = null;
     this.moved = false;
   }
@@ -109,8 +116,23 @@ export class Battle {
     this.beginTurn();
   }
 
+  pursue() {
+    if (!this.active.enemy || this.moved) return;
+    const humans = this.units.filter(u => !u.enemy).map(u => tiles[u.position]);
+    const adjacent = id => humans.some(h =>
+      Math.abs(h.x - tiles[id].x) + Math.abs(h.y - tiles[id].y) === 1 &&
+      Math.abs(h.height - tiles[id].height) <= 1);
+    if (adjacent(this.position)) return;
+    // Breadth-first insertion order finds the closest reachable approach square.
+    for (const [id, path] of this.routes) {
+      if (!adjacent(id)) continue;
+      this.select(path[Math.min(path.length, this.active.speed) - 1]);
+      return this.move();
+    }
+  }
+
   endTurn() {
-    // The training zombie skips its turn.
+
     this.turn++;
     this.beginTurn();
   }

@@ -1,4 +1,4 @@
-import { tiles, size, zombie } from './tactics.js';
+import { tiles, size } from './tactics.js';
 import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from './art.js';
 import { drawValley } from './valley.js';
 
@@ -187,7 +187,7 @@ export class Field {
         oval(ctx, x + 4, y, tree ? 18 : 15, tree ? 7 : 6, '#29423262');
         oval(ctx, x + 1, y, 12, 4, '#1936335c');
       }
-      if (battle.moved || !battle.routes.has(id)) continue;
+      if (battle.active.enemy || battle.moved || !battle.routes.has(id)) continue;
       if (battle.target === id) {
         diamond(ctx, x, y, 28, h, '#442c38');
         diamond(ctx, x, y, 26, h - 1, '#fff6ad');
@@ -208,7 +208,7 @@ export class Field {
 
   drawTiles(battle) {
     const ctx = this.ctx;
-    const key = [battle.position, battle.moved, battle.target, this.hover].join(':');
+    const key = [battle.turn, battle.position, battle.moved, battle.target, this.hover].join(':');
     if (key !== this.lastPaint) {
       this.paintTerrain(battle);
       this.lastPaint = key;
@@ -258,35 +258,34 @@ export class Field {
     ctx.translate(this.offsetX, this.offsetY);
     this.drawTiles(battle);
     const player = this.playerPose(battle, walk);
-    const enemy = this.positions[zombie];
-    const ally = this.positions[battle.teammate.position];
+    const actors = battle.units.map(unit => ({
+      ...(unit === battle.active ? player : this.positions[unit.position]), unit,
+    }));
     const target = this.positions[battle.target ?? this.hover];
     const props = tiles.filter(t => t.object).map(tile => ({ ...this.positions[tile.id], tile }));
-    props.push({ ...ally, ally: true }, { ...player, hero: true }, { ...enemy, enemy: true });
+    props.push(...actors);
     props.sort((a,b) => a.y - b.y);
     for (const prop of props) {
-      const { x, y, tile } = prop;
-      if (prop.hero) {
-        ring(ctx, x, y, '#8dfaff');
-        survivor(ctx, x, y - player.lift, player.direction, player.away, player.step, this.tick, battle.active === battle.units[1]);
-      } else if (prop.ally) {
-        ring(ctx, x, y, '#e2e7f8');
-        survivor(ctx, x, y, battle.teammate.facing, false, 0, this.tick, battle.teammate === battle.units[1]);
-      } else if (prop.enemy) {
-        ring(ctx, x, y, '#ff7565');
-        zombieSprite(ctx, x, y, -1, 0, 0, true);
+      const { x, y, tile, unit, lift = 0, step = 0, away = false } = prop;
+      if (unit) {
+        const direction = prop.direction ?? unit.facing;
+        ring(ctx, x, y, unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
+        if (unit.enemy) zombieSprite(ctx, x, y - lift, direction, step, 0, true);
+        else survivor(ctx, x, y - lift, direction, away, step, this.tick, unit === battle.units[1]);
       } else {
         const tree = tile.object === 'tree';
         const obstacle = tree ? this.trees[tile.id % 2] : this.rock;
-        const overlaps = [player, ally, enemy, target].some(p => p && p.y < y && y - p.y < obstacle.height &&
+        const overlaps = [...actors, target].some(p => p && p.y < y && y - p.y < obstacle.height &&
           Math.abs(p.x - x) < obstacle.width / 2 + 9);
         if (overlaps) ctx.globalAlpha = .35;
         ctx.drawImage(obstacle, x - obstacle.width / 2, y - obstacle.height + 7);
         ctx.globalAlpha = 1;
       }
     }
-    pointer(ctx, enemy.x, enemy.y - 48, '#ff5d65');
-    if (!walk) pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
+    for (const actor of actors) {
+      if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
+    }
+    if (!walk || battle.active.enemy) pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
     ctx.restore();
   }
 }
