@@ -1,0 +1,179 @@
+ZOMBIE TACTICS — GAME DESIGN NOTES
+Version 0.1 | December 20, 2026
+Working design document
+
+Status convention: CORE denotes agreed design direction; PROVISIONAL denotes suggested mechanics or numerical examples requiring playtesting; TODO denotes future exploration. This document describes the design, not the current implementation status.
+
+1. DESIGN VISION
+================
+A squad-based, turn-based tactical survival game set in a zombie apocalypse, inspired by The Walking Dead. Humans are initially faster, more skilled and more versatile than zombies, but their physical resources are finite. Zombies are dangerous primarily because of persistence, numbers and the exhaustion they impose on survivors.
+
+The central design principle is that fatigue is simultaneously an action resource, an organic battle timer, a constraint on the repertoire of available abilities, and a persistent campaign resource. The same ordinary zombie should become increasingly threatening as a survivor grows tired. Difficulty should emerge from the interaction of these systems rather than relying entirely on stronger enemy variants or inflated enemy statistics.
+
+2. TACTICAL COMBAT AND ACTION ECONOMY [CORE]
+===========================================
+Combat takes place on a grid. Each human receives three action points (AP) per turn; each zombie receives two. Actions may be repeated and performed in any order. A human may attack three times, move three times, attack twice and move once, or choose another legal combination. Zombies initially have only movement and attack actions, each usable twice or in any combination.
+
+AP and stamina are separate resources: AP measures what fits into a turn, whereas stamina measures what the character is physically capable of doing. Defensive reactions during enemy turns do not consume AP.
+
+Human movement range may vary by character. The existing prototype's movement values (four tiles for most humans, five for one, and two for zombies) are a starting point, not final balance. Zombies initially pursue the nearest survivor. Pathfinding, target selection and ties should be deterministic.
+
+Humans may also spend actions resting or, eventually, using items and assisting allies. The exact action catalogue remains open.
+
+3. THREE TIMESCALES OF FATIGUE [CORE]
+====================================
+The system is inspired by exercise physiology, where multiple fatigue mechanisms recover on different timescales and interact. It is a gameplay abstraction, not a validated physiological model.
+
+GREEN — immediate stamina: current usable energy. Consumed by movement, attacks and reactions; recoverable during battle through rest and potentially passive regeneration.
+
+YELLOW — daily wear: cumulative physical effort. Every active action should cost at least one point of yellow wear, including resting. More demanding actions and less efficient characters may generate more. Yellow wear never decreases during a battle. It reduces the maximum green stamina that can be recovered, and may persist into subsequent battles on the same day. Recovery occurs outside combat, on an hourly or daily timescale.
+
+RED — accumulated exhaustion: persistent fatigue across battles and days. It remains fixed throughout an individual battle, then is updated in the post-battle report. It reduces maximum green stamina from the beginning of the next battle. Recovery takes longer than yellow recovery; difficult periods may involve several battles without red recovery, while peaceful periods may allow several days of rest.
+
+Use one segmented stamina bar rather than three independent bars. With nominal capacity C (initially 100), current green G, yellow Y and red R:
+
+    0 <= G <= C - Y - R
+    G_max = C - Y - R
+    Recoverable green deficit = C - Y - R - G
+
+The four displayed segments are available green, empty but recoverable green, yellow wear and red exhaustion. All values must remain nonnegative, and Y + R must not exceed C. When wear increases, clamp G to the new maximum.
+
+HP is a separate resource representing physical injury. It is not the same as red exhaustion.
+
+4. FATIGUE AS AN ORGANIC DEADLINE [CORE]
+=======================================
+Yellow wear increases inexorably during battle. The player is encouraged to finish the encounter or escape rather than stall indefinitely. Rest restores green but costs yellow, trading immediate readiness for a smaller remaining capacity.
+
+For an ability h with minimum green requirement req(h), the set of abilities that could still become available through resting is:
+
+    H(t) = { h : req(h) <= C - Y(t) - R }
+
+Since Y never decreases and R is fixed during battle, H(t+1) is a subset of H(t). Each advanced ability therefore has its own deadline. For example, with C = 100 and a requirement of 70, an ability becomes unavailable for the remainder of the battle once Y + R exceeds 30.
+
+Current green can fluctuate, so an ability may be temporarily unavailable before it becomes permanently unavailable. The UI should distinguish these cases.
+
+PROVISIONAL: add at least one point of yellow wear per round even if a character passes without acting, so inactivity cannot bypass the deadline. Decide whether this is an additional baseline cost or a minimum per-round cost. Consider a small passive green recovery at the start of each human turn, in addition to an explicit rest action. Decide whether accumulated fatigue also reduces green recovery rates. These are not settled rules.
+
+5. ACTION QUALITY AND COMBAT ABILITIES [CORE]
+============================================
+High stamina unlocks better, more precise and more sophisticated moves. A rested, skilled swordswoman (think Michonne) can dispatch zombies efficiently; an exhausted survivor may struggle for several turns to kill one zombie. Fatigue should change available actions qualitatively, not merely apply a universal damage penalty.
+
+An ability may specify AP cost, minimum current green, green expenditure, yellow wear, deterministic damage, range, target pattern and other deterministic effects. Minimum green requirement and green cost need not be equal. An action must satisfy both. Example values, not final balance:
+
+Ability                 Green required  Green cost  Yellow cost  Damage
+Decapitation            65              18          3            3
+Precise strike          40              12          2            2
+Simple strike           12               8          1            1
+Desperate strike         3               3          2            1
+Rest                     0             -18          1            0
+
+Other possible abilities: sweeping attacks, counterattacks, pushes, dodges, movement-plus-attack and ally protection. These are candidates, not an agreed final list. A desperate attack can be less efficient than a skilled attack even if its immediate green cost is smaller.
+
+6. MOVEMENT AND KITING [CORE / PROVISIONAL]
+===========================================
+Humans should be able to kite zombies while rested. Three actions versus two, combined with superior movement, enable attacking and retreating within the same turn. Zombies can move twice, attack twice, or move and attack. Their persistence makes prolonged kiting costly through yellow wear.
+
+Movement may itself have stamina-dependent variants, each costing one AP. Illustrative values:
+
+Movement       Range (tiles)  Green required  Green cost  Yellow cost
+Sprint         6              60              15          3
+Run            4              30               8          2
+Walk           2               5               3          1
+Slow step      1               1               1          1
+
+Ranges and costs may differ by character. The exact cost of moving fewer than the maximum number of tiles remains open. Consider minimum movement or ally assistance at extreme exhaustion to avoid unintended softlocks.
+
+7. DEFENSIVE REACTIONS [CORE]
+=============================
+When attacked, a survivor can respond in four basic ways. Reactions do not consume AP, even if the survivor spent all three AP during their own turn. They consume stamina and/or HP. The player must therefore reserve energy for the enemy turn.
+
+Example against an incoming attack worth 20 HP (illustrative, deterministic):
+
+Reaction              Green cost  Yellow cost  HP lost  Damage returned
+Counterattack         20          3             0        15
+Full resistance       12          2             0         0
+Partial resistance     5          1            10         0
+No resistance          0          0            20         0
+
+No resistance is a passive fallback, not an active action, and therefore may cost zero yellow. Active reactions should generate wear. The exact mitigation, damage and costs depend on future balance, equipment and character abilities. Do not introduce hit or reaction success probabilities: tactical combat is deterministic (see TODO 6).
+
+Multiple incoming attacks drain the same stamina pool. A survivor with 35 green might fully resist twice (23, then 11 green remaining), then partially resist twice (6, then 1 remaining), losing 20 HP in total. Being surrounded becomes dangerous without artificial group attack bonuses.
+
+Potential variants include weapon parries, shield blocks, dodges, pushes, defensive retreats and interception of attacks against adjacent allies. These require further design.
+
+8. AUTOMATED REACTION PLANNING [CORE]
+=====================================
+Reactions should be automatic according to a plan selected before the enemy turn, rather than requiring a popup for every incoming attack. A proposed implementation is an ordered list of enabled reactions with a minimum green reserve after each reaction.
+
+Example policy:
+    1. Counterattack if at least 30 green remains afterward.
+    2. Fully resist if at least 10 green remains afterward.
+    3. Partially resist if at least 0 green remains afterward.
+    4. Otherwise do not resist.
+
+Evaluate the first legal reaction, accounting for its requirements, cost and the new maximum after yellow wear. Resolve attacks sequentially and update the state after each one. Policies can be edited during the player's turn, provisionally without AP cost. Possible presets: aggressive, defensive, stamina-conserving, no reaction. Manual override is optional and not yet decided.
+
+A combat log should explain automatic choices and their consequences. Consider deterministic emergency rules for lethal incoming damage; their priority relative to reserves remains open.
+
+9. CHARACTER DIFFERENTIATION [PROVISIONAL]
+=========================================
+Characters need not differ solely through traditional RPG attributes. Conditioning can affect capacity; endurance can affect yellow wear; recovery can affect green regeneration; technical skill can lower ability requirements; efficiency can lower action costs; resilience can reduce red exhaustion generated. Weapon skill and equipment can change offensive and defensive repertoires. A skilled swordsman need not have more stamina than an athlete, but may spend it more efficiently.
+
+10. BATTLE FLOW AND BALANCE
+===========================
+A battle should naturally progress from human superiority (advanced attacks and mobility), through wear (ordinary attacks and more careful defense), to survival (retreat and protection of allies), and potentially collapse. These phases emerge from resource constraints rather than scripted turn thresholds.
+
+A potential death spiral is: more fatigue -> worse actions -> longer battle -> more effort -> more fatigue. This is desirable as tension, but early mistakes should not silently make defeat inevitable. Keep escape, basic defense and assistance viable where possible; clearly communicate permanent ability loss and remaining resources.
+
+Balance questions: encounter length, recovery rates, minimum action costs, movement distances, enemy density, damage, and how to prevent indefinite stalling without making exhaustion excessively punitive. All numerical examples are placeholders.
+
+11. POST-BATTLE REPORT AND CAMPAIGN FATIGUE [CORE]
+=================================================
+At battle end, show statistics such as turns, kills, damage received, green expenditure, yellow wear generated and additional red exhaustion. Update red only at this transition. A provisional example is red gain = ceil(new yellow wear / 5); this is not a final formula. Track newly generated wear separately from inherited wear to avoid charging the same effort repeatedly. Decide how yellow and red interact at the transition so that fatigue is not accidentally double-counted or capacity made invalid.
+
+Several battles may occur on the same day, with residual yellow wear and no red recovery. Longer gaps between battles may allow both to recover. Food, sleep, safe shelter and survivor rotation should matter. Exact recovery schedules and the effect of injury remain open. The campaign should create meaningful choices about whether to continue exploring, return to safety, or send a different survivor on the next mission.
+
+12. COMBAT UI / UX
+==================
+Show HP separately and use the segmented stamina bar to communicate immediate energy, recoverable deficit, daily wear and accumulated exhaustion. Display action requirements, green and yellow costs, deterministic damage and other consequences before commitment. Distinguish temporarily unavailable abilities from abilities permanently lost for the battle. Provide reaction-policy controls and a concise combat log.
+
+The existing prototype direction uses a target portrait and numerical attack preview, plus a thin target-selection line above the footer with left/right arrows to cycle targets. Preserve a compact tactical interface rather than adding multiple large resource panels. Preview movement range and resulting stamina where practical.
+
+13. FUTURE EXPLORATION / TODO BACKLOG
+====================================
+TODO 1 — Senses. Explore hearing, smell and vision for both survivors and enemies. Determine how perception affects detection, pursuit, stealth and information available to the player. Keep tactical resolution deterministic.
+
+TODO 2 — Node-based world map. Use a Final Fantasy Tactics-style map of landmarks connected by routes. Travel only between these nodes, not through an open world. This is an explicit scope-control decision intended to prevent feature creep. Explore travel times, route choices and encounter locations.
+
+TODO 3 — Activities between battles. Besides moving on the world map, allow characters to perform activities during the day: eating, resting, talking to one another and potentially other interactions. Use the improvised dungeon camping system in Darkest Dungeon as a reference. Explore time budgets, resource costs and social consequences without overbuilding a life simulator.
+
+TODO 4 — Base building and fortification. Allow survivors to establish a base at a location or occupy an existing building. Provide meaningful activities between missions, including fortification. Think of Hilltop from The Walking Dead. Explore scope, upgrades, security and the relationship between shelter and recovery.
+
+TODO 5 — Setting and firearms. Firearms are allowed but should generally be rare and scarce. Set the game many years after the beginning of the zombie apocalypse, possibly decades later; the exact timeline is undecided. This permits remnants of modern technology while limiting access to functioning equipment and ammunition. Explore the setting, scarcity and how firearms fit into the tactical economy.
+
+TODO 6 — Deterministic tactical combat. This is a firm design constraint, although its implementation needs exploration. No random hit rolls, critical-hit rolls, damage rolls or random reaction outcomes inside battles. Actions should have certain results given the game state. Randomness is permitted on the world map: whether encounters occur, how many zombies appear, whether someone becomes ill, and similar campaign events. Distinguish uncertainty from hidden information versus random resolution; decide what must be previewed. Use deterministic tie-breaking and enemy behavior.
+
+TODO 7 — Tactical AI director. Explore an adaptive director inspired by Left 4 Dead. Roughly every ten player turns, assess how well the player is doing. The director may leave the battle alone, introduce resources on the map if the player is struggling, or introduce additional zombies from map edges if the player is doing well. The interval is provisional. To preserve TODO 6, use deterministic assessment and intervention rules within battle, not random rolls. Explore metrics (HP, stamina, enemy pressure, progress), intervention limits, telegraphing, plausible resource placement, and safeguards against rewarding deliberate poor play or punishing success too aggressively. Decide whether director behavior should be predictable or merely deterministic.
+
+TODO 8 — Endgame. Remains open. Possibilities include traveling toward a distant location after receiving a communication, following a rumor of a safe settlement, or simply surviving as long as possible. Explore narrative goals versus an open-ended survival campaign. No ending has been selected.
+
+14. GAME REFERENCES FOR FURTHER STUDY
+====================================
+Battle Brothers — fatigue-driven availability of combat skills and tactical action economy. https://battlebrothersgame.com/tactical-combat-mechanics/
+Stoneshard — energy, accumulated fatigue and reduction of maximum energy. https://stoneshard.com/wiki/Fatigue_%26_Resting
+Outward — burnt stamina, reducing recoverable capacity. https://outward.wiki.gg/wiki/Stamina
+Jagged Alliance 2 — separate AP and energy, fatigue and sleep; Jagged Alliance 3 — campaign fatigue and mercenary management.
+Project Zomboid — endurance, tiredness, muscle strain and declining combat effectiveness.
+Wartales — travel, camping and mercenary resource management.
+Dead State: Reanimated — turn-based zombie survival, shelter and scavenging.
+XCOM 2: War of the Chosen — persistent fatigue and roster rotation.
+Final Fantasy Tactics — node-based world map.
+Darkest Dungeon — camping and between-encounter activities.
+Left 4 Dead — adaptive AI director.
+The Walking Dead — thematic inspiration, especially Michonne, ordinary zombie hordes and Hilltop.
+
+These are research leads from the design discussion, not an exhaustive or independently reverified comparison. The combination of mechanics should not be assumed to be unprecedented.
+
+Physiological background for optional reading: Carroll, Taylor & Gandevia (2017), Recovery of central and peripheral neuromuscular fatigue after exercise, doi:10.1152/japplphysiol.00775.2016; Allen, Lamb & Westerblad (2008), Skeletal Muscle Fatigue: Cellular Mechanisms, doi:10.1152/physrev.00015.2007; Murray & Rosenbloom (2018), Fundamentals of glycogen metabolism for coaches and athletes, doi:10.1093/nutrit/nuy001.
+
+END OF DOCUMENT
