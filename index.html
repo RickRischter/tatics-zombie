@@ -60,19 +60,23 @@
         <button id="primary" class="action"></button>
       </div>
     </div>
-    <section id="result" hidden aria-live="polite">
-      <div class="panel">
-        <h2 id="outcome"></h2>
-        <p id="summary"></p>
-        <button id="again" class="action"><i data-icon="play"></i>Play again</button>
-        <div class="wave-actions">
-          <button id="more"><span>More Zombies</span><small id="more-count"></small></button>
-          <button id="less"><span>Less Zombies</span><small id="less-count"></small></button>
-        </div>
-        <button id="exit">Back to title</button>
-      </div>
-    </section>
   </main>
+  <section id="result" hidden role="dialog" aria-modal="true" aria-labelledby="outcome" aria-describedby="summary">
+    <div class="panel">
+      <h2 id="outcome"></h2>
+      <p id="summary"></p>
+      <div class="wave-selector">
+        <button id="less" aria-label="Decrease zombie count"><i data-icon="arrow"></i></button>
+        <div class="wave-value">
+          <span>Zombies</span>
+          <output id="zombie-count" aria-label="Zombie count">5</output>
+        </div>
+        <button id="more" aria-label="Increase zombie count"><i data-icon="arrow"></i></button>
+      </div>
+      <button id="again" class="action"><i data-icon="play"></i><span id="start-label">Start Battle</span></button>
+      <button id="exit">Back to title</button>
+    </div>
+  </section>
   <section id="rotate-notice" hidden aria-live="polite">
     <div class="panel">
       <div class="rotate-symbol" aria-hidden="true">↻</div>

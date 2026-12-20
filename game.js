@@ -63,6 +63,7 @@ function showOrder() {
 
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
 let updateReady = false;
+let selectedCount = initialZombieCount;
 const autoEndDelay = 1;
 let autoEndElapsed = 0;
 
@@ -72,10 +73,15 @@ const portraitPhone = matchMedia('(orientation: portrait) and (max-width: 700px)
 const touchDevice = matchMedia('(any-pointer: coarse)');
 const rotateNotice = byId('rotate-notice');
 const rotateButton = byId('rotate');
+function syncMenuInteractivity() {
+  const paused = portraitPhone.matches;
+  title.inert = game.inert = paused || !result.hidden;
+  result.inert = paused;
+}
 function syncOrientation() {
   const paused = portraitPhone.matches;
   rotateNotice.hidden = !paused;
-  title.inert = game.inert = paused;
+  syncMenuInteractivity();
   press = null;
   rotateButton.hidden = typeof screen.orientation?.lock !== 'function';
   if (!paused && battle) refresh();
@@ -223,12 +229,34 @@ function zoomLabel() {
   zoom.innerHTML = '<i>' + icon(field.zoomed ? 'minus' : 'plus') + '</i>';
 }
 
+function setZombieCount(count) {
+  selectedCount = clampZombieCount(count);
+  byId('zombie-count').textContent = selectedCount;
+  byId('less').disabled = selectedCount <= 1;
+  byId('more').disabled = selectedCount >= maxZombieCount;
+}
+
+function openBattleMenu(replay = false) {
+  const outcome = replay ? battle.outcome : 'New Battle';
+  byId('outcome').textContent = outcome;
+  byId('outcome').classList.toggle('defeat', outcome === 'Defeat');
+  byId('summary').textContent = replay
+    ? (outcome === 'Victory' ? 'Meadow Ridge is clear' : 'No survivors left') + ' · Turn ' + battle.turn
+    : 'Meadow Ridge';
+  byId('start-label').textContent = replay ? 'Play Again' : 'Start Battle';
+  setZombieCount(replay ? battle.zombieCount : initialZombieCount);
+  result.hidden = false;
+  syncMenuInteractivity();
+  byId('again').focus({ preventScroll: true });
+}
+
 function startGame(count = initialZombieCount) {
   if (updateReady) {
     try { sessionStorage.setItem('restart-zombies', String(clampZombieCount(count))); } catch {}
     return location.reload();
   }
   result.hidden = true;
+  syncMenuInteractivity();
   damage.hidden = true;
   walk = press = effect = null;
   autoEndElapsed = 0;
@@ -248,9 +276,12 @@ function returnToTitle() {
   clearTimeout(hintTimer);
   battle = walk = press = effect = null;
   autoEndElapsed = 0;
+  result.hidden = true;
+  syncMenuInteractivity();
   game.hidden = true;
   title.hidden = false;
   intro.reset();
+  byId('play').focus({ preventScroll: true });
 }
 
 let enemyDelay = 0;
@@ -286,18 +317,7 @@ function finishStrike() {
   effect = null;
   damage.hidden = true;
   if (battle.outcome) {
-    byId('outcome').textContent = battle.outcome;
-    byId('outcome').classList.toggle('defeat', battle.outcome === 'Defeat');
-    byId('summary').textContent = (battle.outcome === 'Victory' ? 'Meadow Ridge is clear' : 'No survivors left') + ' · Turn ' + battle.turn;
-    const count = battle.zombieCount;
-    const more = clampZombieCount(count + 5), less = clampZombieCount(count - 2);
-    byId('more').disabled = count >= maxZombieCount;
-    byId('less').disabled = count <= 1;
-    byId('more-count').textContent = more === count ? 'Maximum' : '+' + (more - count) + ' · ' + more + ' total';
-    byId('less-count').textContent = less === count ? 'Minimum' : '−' + (count - less) + ' · ' + less + ' total';
-    byId('again').textContent = 'Play again · ' + count;
-    result.hidden = false;
-    byId('again').focus({ preventScroll: true });
+    openBattleMenu(true);
   } else if (battle.active.enemy) advance();
   refresh();
 }
@@ -367,11 +387,11 @@ function cycle(direction) {
 
 previousTarget.onclick = () => cycle(-1);
 nextTarget.onclick = () => cycle(1);
-byId('again').onclick = () => startGame(battle.zombieCount);
-byId('more').onclick = () => startGame(battle.zombieCount + 5);
-byId('less').onclick = () => startGame(battle.zombieCount - 2);
+byId('again').onclick = () => startGame(selectedCount);
+byId('more').onclick = () => setZombieCount(selectedCount + 1);
+byId('less').onclick = () => setZombieCount(selectedCount - 1);
 byId('exit').onclick = returnToTitle;
-byId('play').onclick = () => { requestLandscape(); startGame(); };
+byId('play').onclick = () => { requestLandscape(); openBattleMenu(); };
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
   field.zoomed = !field.zoomed;
@@ -415,8 +435,21 @@ canvas.onpointerleave = () => { field.hover = null; };
 document.addEventListener('keydown', event => {
   if (portraitPhone.matches) return;
   if (event.target.tagName === 'BUTTON' && ['Enter',' '].includes(event.key)) return;
+  if (!result.hidden) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      setZombieCount(selectedCount + (event.key === 'ArrowLeft' ? -1 : 1));
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      returnToTitle();
+    } else if (event.key === 'Enter' && !event.repeat) {
+      event.preventDefault();
+      startGame(selectedCount);
+    }
+    return;
+  }
   if (!battle) {
-    if (event.key === 'Enter' && !event.repeat) startGame();
+    if (event.key === 'Enter' && !event.repeat) openBattleMenu();
     return;
   }
   if (!canAct()) return;
@@ -511,7 +544,7 @@ if ('serviceWorker' in navigator) {
   const controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!controlled) return;
-    if (battle) updateReady = true;
+    if (battle || !result.hidden) updateReady = true;
     else location.reload();
   });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
