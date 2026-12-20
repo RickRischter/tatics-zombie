@@ -18,12 +18,12 @@ const enemies = [
   ['Ana', 11, 4], ['Bob', 3, 4], ['Carl', 13, 10],
   ['Dana', 7, 2], ['Eli', 11, 14],
 ].map(([name, x, y]) => ({
-  name: 'Zombie ' + name, position: y * size + x, enemy: true, speed: 2, facing: -1,
+  name: 'Zombie ' + name, position: y * size + x, enemy: true, speed: 2, facing: -1, hp: 40, power: 10,
 }));
 
 export const squad = [
-  { name: 'Finn', speed: 4, position: start, hp: 100, facing: 1 },
-  { name: 'Ivy', speed: 5, position: 12 * size + 7, hp: 100, facing: 1 },
+  { name: 'Finn', speed: 4, position: start, hp: 100, power: 20, facing: 1 },
+  { name: 'Ivy', speed: 5, position: 12 * size + 7, hp: 100, power: 20, facing: 1 },
   ...enemies,
 ];
 
@@ -44,6 +44,12 @@ export const tiles = heights.flatMap((row, y) => row.map((height, x) => {
 export function tileAt(x, y) {
   if (x < 0 || y < 0 || x >= size || y >= size) return undefined;
   return tiles[y * size + x];
+}
+
+// A legal approach square is also a legal melee square.
+export function inReach(from, to) {
+  const a = tiles[from], b = tiles[to];
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 // Breadth-first search gives a shortest legal route to each destination.
@@ -70,12 +76,22 @@ export function routesFrom(origin, limit = stride, occupied = new Set()) {
 export class Battle {
   constructor() {
     this.turn = 1;
-    this.units = squad.map(unit => ({ ...unit }));
+    this.units = squad.map(unit => ({ enemy: false, ...unit, maxHp: unit.hp }));
+    this.active = this.units[0];
     this.beginTurn();
   }
 
-  get active() { return this.upcoming(0); }
-  upcoming(offset) { return this.units[(this.turn - 1 + offset) % this.units.length]; }
+  // Keep unit identities stable even when someone earlier in the order dies.
+  get living() { return this.units.filter(unit => unit.hp > 0); }
+  upcoming(offset) {
+    const order = this.living;
+    return order[(order.indexOf(this.active) + offset) % order.length];
+  }
+  get outcome() {
+    if (!this.units.some(u => u.enemy && u.hp > 0)) return 'Victory';
+    if (!this.units.some(u => !u.enemy && u.hp > 0)) return 'Defeat';
+    return null;
+  }
   get position() { return this.active.position; }
   set position(value) { this.active.position = value; }
   get facing() { return this.active.facing; }
@@ -84,18 +100,66 @@ export class Battle {
   beginTurn() {
     this.origin = this.position;
     this.initialFacing = this.facing;
-    const blocked = new Set(this.units.map(unit => unit.position));
-    this.routes = routesFrom(this.position, this.active.enemy ? tiles.length : this.active.speed, blocked);
     this.target = null;
     this.moved = false;
+    this.attacked = false;
+    this.updateRoutes();
+  }
+
+  updateRoutes() {
+    const blocked = new Set(this.living.map(unit => unit.position));
+    this.routes = routesFrom(this.position, this.active.enemy ? tiles.length : this.active.speed, blocked);
+  }
+
+  get targets() {
+    if (this.attacked) return [];
+    const targets = this.living.filter(u => u.enemy !== this.active.enemy && inReach(this.position, u.position));
+    // Cycle left to right on screen. Zombies break ties in turn order.
+    if (this.active.enemy) return targets;
+    return targets.sort((a, b) => {
+      const p = tiles[a.position], q = tiles[b.position];
+      return (p.x - p.y) - (q.x - q.y) || p.y - q.y;
+    });
   }
 
   select(id) {
-    this.target = !this.moved && this.routes.has(id) ? id : null;
+    const move = !this.moved && this.routes.has(id);
+    const attack = this.targets.some(u => u.position === id);
+    this.target = !this.outcome && (move || attack) ? id : null;
   }
 
   get path() {
-    return this.routes.get(this.target);
+    if (!this.moved) return this.routes.get(this.target);
+  }
+
+  get forecast() {
+    if (this.target === null) return null;
+    const target = this.targets.find(u => u.position === this.target);
+    if (!target) return null;
+    const damage = Math.min(this.active.power, target.hp);
+    return { target, damage, before: target.hp, after: target.hp - damage };
+  }
+
+  cycleTarget(direction) {
+    const choices = this.targets;
+    if (!choices.length) return;
+    const current = choices.findIndex(u => u.position === this.target);
+    const index = current < 0 ? (direction < 0 ? choices.length - 1 : 0) :
+      (current + direction + choices.length) % choices.length;
+    this.select(choices[index].position);
+  }
+
+  strike() {
+    const hit = this.forecast;
+    if (!hit) return;
+    const from = tiles[this.position], to = tiles[hit.target.position];
+    this.facing = Math.sign(to.x - from.x - to.y + from.y);
+    hit.target.hp = hit.after;
+    this.attacked = true;
+    this.target = null;
+    // A lethal opening strike can free a new route on the same turn.
+    if (!hit.after && !this.moved) this.updateRoutes();
+    return hit;
   }
 
   move() {
@@ -110,18 +174,19 @@ export class Battle {
     return steps;
   }
 
+  get canUndo() { return this.moved && !this.attacked; }
+
   undo() {
+    if (!this.canUndo) return;
     this.position = this.origin;
     this.facing = this.initialFacing;
     this.beginTurn();
   }
 
   pursue() {
-    if (!this.active.enemy || this.moved) return;
-    const humans = this.units.filter(u => !u.enemy).map(u => tiles[u.position]);
-    const adjacent = id => humans.some(h =>
-      Math.abs(h.x - tiles[id].x) + Math.abs(h.y - tiles[id].y) === 1 &&
-      Math.abs(h.height - tiles[id].height) <= 1);
+    if (!this.active.enemy || this.moved || this.attacked) return;
+    const humans = this.living.filter(u => !u.enemy);
+    const adjacent = id => humans.some(h => inReach(id, h.position));
     if (adjacent(this.position)) return;
     // Breadth-first insertion order finds the closest reachable approach square.
     for (const [id, path] of this.routes) {
@@ -132,7 +197,8 @@ export class Battle {
   }
 
   endTurn() {
-
+    if (this.outcome) return;
+    this.active = this.upcoming(1);
     this.turn++;
     this.beginTurn();
   }

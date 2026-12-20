@@ -159,3 +159,111 @@ h3 { margin-bottom:7px; color:var(--cream) }
   .unit {gap:4px}
 }
 @media(max-width:365px) { .stats i {display:none} .stats {gap:5px} }
+
+/* The board keeps its full size when the forecast replaces the normal HUD. */
+:root { --gold:#ffd16b; --coral:#ff8779 }
+#order.enemy .panel:first-child { background:var(--coral); box-shadow:inset 0 -4px #c35357 }
+#order.enemy .panel:first-child small { color:#462234 }
+#hud.preview {
+  background:#17152dfc; padding:10px 12px; gap:14px; margin:auto; max-width:720px;
+  border:2px solid #75638a; box-shadow:0 4px #121023; pointer-events:auto;
+}
+.preview .unit, .preview #hint { display:none }
+#target-line {
+  position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  color:var(--cream); font-size:14px; white-space:nowrap; gap:4px;
+  min-height:32px; background:#17152dfa; box-shadow:inset 0 0 0 2px #716184;
+}
+#target-line button {
+  width:50px; height:36px; color:var(--gold); background:#413556;
+  box-shadow:inset 0 0 0 2px #84739b; font-size:19px;
+}
+#previous-target i { transform:scaleX(-1) }
+#target-caption { padding:6px 14px }
+#target-caption b { color:var(--gold) }
+#forecast { display:flex; align-items:center; flex:1; gap:14px; min-width:0 }
+#target-portrait { width:56px; box-shadow:0 0 0 2px #0d0b1f }
+.details { flex:1; max-width:235px }
+#target-name { color:var(--gold); margin:0; white-space:nowrap; font-size:19px }
+.health { margin:6px 0 5px; height:8px; display:flex; background:#403852 }
+#remaining { background:var(--lime) }
+#loss { background:repeating-linear-gradient(-55deg,#ff7965 0 4px,#c94754 4px 6px) }
+.numbers { color:#cfcae3; font-size:15px; line-height:1; white-space:nowrap }
+#before { color:var(--cream) }
+#after { color:var(--lime) }
+#ko { color:var(--gold); margin-left:8px }
+#after.fatal { color:var(--coral) }
+.odds { display:grid; gap:6px; color:#d8d1ed; font-size:13px; white-space:nowrap }
+#power { color:var(--coral); font-size:16px }
+.preview #primary { min-width:132px; gap:8px; padding:0 16px 4px }
+.preview #secondary { width:auto; padding:0 14px 3px; font:17px Ridge,monospace; text-transform:uppercase }
+.preview.resolving #actions { display:none }
+.preview.resolving { max-width:485px }
+#targets { position:absolute; inset:0; pointer-events:none }
+#targets .target-tag {
+  position:absolute; padding:0 6px; height:23px; gap:4px; font:13px Ridge,monospace; text-transform:uppercase;
+  background:#431d36; box-shadow:inset 0 0 0 2px var(--coral); white-space:nowrap;
+  clip-path:none; border-radius:3px; transform:translateY(-50%); color:var(--cream);
+}
+#targets .target-tag.left { transform:translate(-100%,-50%) }
+.target-tag i { font-size:14px; color:var(--coral) }
+.target-tag::after {
+  content:""; position:absolute; right:100%; top:calc(50% - 5px);
+  border:5px solid transparent; border-right-color:var(--coral);
+}
+.target-tag.left::after { left:100%; right:auto; border-color:transparent transparent transparent var(--coral) }
+#targets .target-tag.selected { color:var(--ink); background:var(--gold); box-shadow:inset 0 0 0 2px #fff1a0 }
+.target-tag.selected i { color:var(--ink) }
+.target-tag.selected::after { border-right-color:var(--gold) }
+.target-tag.left.selected::after { border-color:transparent transparent transparent var(--gold) }
+#damage {
+  position:absolute; pointer-events:none; transform:translate(-50%,-100%);
+  background:#441f38; box-shadow:inset 0 0 0 2px var(--coral);
+  font:22px Ridge,monospace; color:#fff6da; padding:5px 9px; white-space:nowrap;
+  clip-path:var(--edge); text-shadow:0 2px #190f27;
+}
+#damage strong { color:var(--gold); font-weight:normal }
+#result {
+  position:absolute; inset:0; display:grid; place-items:center; padding:16px;
+  background:#0e0c22a8; text-align:center;
+}
+#result .panel { padding:28px; min-width:min(310px,100%); flex-direction:column; gap:12px }
+#result h2 { color:var(--lime); font-size:34px }
+#result .defeat { color:var(--coral) }
+#summary { margin:0 0 8px; font-size:14px }
+#result button { width:100% }
+@media(max-width:700px), (max-height:540px) {
+  #hud.preview { padding:8px; gap:10px }
+  #forecast { gap:9px }
+  #target-portrait { width:45px }
+  #target-name { font-size:16px }
+  .health { margin:5px 0; height:6px }
+  .numbers { font-size:13px }
+  .odds { font-size:12px }
+  #power { font-size:14px }
+  #target-line { font-size:12px; gap:0 }
+  #target-caption { padding:6px 9px }
+  #targets .target-tag { font-size:11px; gap:3px; height:20px; padding:0 5px }
+  .target-tag i { font-size:12px }
+  #damage { font-size:18px }
+  .preview #primary { min-width:110px; font-size:16px; padding:0 12px 3px }
+}
+@media(max-width:540px) {
+  #hud.preview { flex-wrap:wrap; gap:7px }
+  .preview #actions { width:100% }
+  .preview #primary { flex:2 }
+  .preview #secondary { flex:1; font-size:15px }
+  .preview #secondary:not([hidden]) + #primary i { display:inline-flex }
+  #forecast { flex-basis:100%; gap:12px }
+  .details { max-width:none }
+  #target-portrait { width:44px }
+  #target-caption { padding:6px 8px }
+  #target-line button { width:46px }
+}
+@media(max-width:365px) {
+  #target-caption { padding:6px 5px; font-size:11px }
+  #forecast { gap:8px }
+  #target-portrait { width:38px }
+  #target-name { font-size:14px }
+  #target-line button { width:42px }
+}

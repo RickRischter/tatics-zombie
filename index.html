@@ -22,7 +22,9 @@
   <main id="game" hidden>
     <canvas id="sky" aria-hidden="true"></canvas>
     <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a sixteen by sixteen battlefield" aria-describedby="controls"></canvas>
-    <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Press Escape to cancel. Press the space bar to end your turn. Drag the board when zoomed in.</p>
+    <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Tap a red target or press A to aim. Use left and right to switch targets. Press Strike or Enter to attack. Move and attack once each, in either order. Escape cancels. Space ends your turn. Drag the board when zoomed in.</p>
+    <div id="targets"></div>
+    <div id="damage" aria-hidden="true" hidden></div>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
       <div class="map-name"><small>Field 01</small><h2>Meadow Ridge</h2></div>
@@ -31,6 +33,11 @@
     </header>
     <aside id="order" aria-label="Turn order" aria-live="polite"></aside>
     <div id="hud">
+      <div id="target-line" class="panel" hidden>
+        <button id="previous-target" aria-label="Previous target"><i data-icon="arrow"></i></button>
+        <span id="target-caption"></span>
+        <button id="next-target" aria-label="Next target"><i data-icon="arrow"></i></button>
+      </div>
       <div class="unit panel">
         <canvas id="portrait" width="29" height="29" aria-hidden="true"></canvas>
         <div>
@@ -38,12 +45,29 @@
           <div class="stats"><i data-icon="boot"></i>Move <span id="speed">4</span> <i data-icon="heart"></i>HP <span id="hp">100</span></div>
         </div>
       </div>
+      <div id="forecast" role="status" aria-atomic="true" hidden>
+        <canvas id="target-portrait" width="29" height="29" aria-hidden="true"></canvas>
+        <div class="details">
+          <h3 id="target-name"></h3>
+          <div class="health"><span id="remaining"></span><span id="loss"></span></div>
+          <div class="numbers">HP <span id="before"></span> <span class="arrow">→</span> <span id="after"></span><strong id="ko">KO</strong></div>
+        </div>
+        <div class="odds"><b id="power"></b><span id="accuracy"></span></div>
+      </div>
       <div id="hint" role="status"></div>
       <div id="actions">
         <button id="secondary" class="square" hidden></button>
         <button id="primary" class="action"></button>
       </div>
     </div>
+    <section id="result" hidden aria-live="polite">
+      <div class="panel">
+        <h2 id="outcome"></h2>
+        <p id="summary"></p>
+        <button id="again" class="action"><i data-icon="play"></i>Play again</button>
+        <button id="exit">Back to title</button>
+      </div>
+    </section>
   </main>
   <script type="module" src="./game.js"></script>
 </body>

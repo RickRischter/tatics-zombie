@@ -96,6 +96,48 @@ function ring(ctx, x, y, color) {
   oval(ctx, x, y, 11, 4, '#252440');
 }
 
+function brackets(ctx, x, y, color) {
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+    const a = x + dx * 14, b = y - 17 + dy * 21;
+    box(ctx, a - (dx > 0 ? 5 : 1), b - 1, 8, 4, '#211936');
+    box(ctx, a - 1, b - (dy > 0 ? 5 : 1), 4, 8, '#211936');
+    box(ctx, a - (dx > 0 ? 4 : 0), b, 6, 2, color);
+    box(ctx, a, b - (dy > 0 ? 4 : 0), 2, 6, color);
+  }
+}
+
+function threat(ctx, from, to) {
+  const y = Math.min(from.y, to.y) - 58;
+  for (const [color, width] of [['#211936', 7], ['#ff7565', 3]]) {
+    const r = Math.floor(width / 2);
+    box(ctx, from.x - r, y, width, from.y - y - 41, color);
+    box(ctx, Math.min(from.x, to.x) - r, y - r, Math.abs(to.x - from.x) + width, width, color);
+    box(ctx, to.x - r, y, width, to.y - y - 50, color);
+  }
+  pointer(ctx, to.x, to.y - 51, '#ff7565');
+}
+
+// Draw the arc and sparks on the same pixel grid as the actors.
+function slash(ctx, point, direction, progress) {
+  const t = (progress - .12) / .5;
+  if (t < 0 || t > 1) return;
+  ctx.save();
+  ctx.translate(point.x, point.y - 18);
+  ctx.scale(direction, 1);
+  for (let i = Math.max(0, Math.floor(76 * t - 36)); i < Math.min(40, t * 100); i++) {
+    const h = Math.round(6 * Math.sin(i * Math.PI / 40));
+    const y = Math.round(18 - .97 * i + h / 2);
+    box(ctx, i - 20, y - h, 1, h + 2, '#ff7938');
+    box(ctx, i - 20, y - h, 1, h, '#ffdb5c');
+    box(ctx, i - 20, y - h, 1, Math.ceil(h * .6), '#fffde6');
+  }
+  for (let i = 0; i < 9; i++) {
+    const r = 3 + (15 + (i * 7) % 11) * t;
+    box(ctx, Math.cos(i * .7) * r, Math.sin(i * .7) * r, 2, 2, i % 2 ? '#fff9da' : '#ffcf42');
+  }
+  ctx.restore();
+}
+
 export class Field {
   constructor(canvas, backdrop) {
     this.canvas = canvas;
@@ -160,10 +202,27 @@ export class Field {
   get offsetX() { return Math.round(this.baseX + this.panX); }
   get offsetY() { return Math.round(this.baseY + this.panY); }
 
-  hit(clientX, clientY) {
+  screenPoint(id, lift = 0) {
+    const point = this.positions[id];
+    return {
+      x: (point.x + this.offsetX) * this.canvas.clientWidth / this.canvas.width,
+      y: (point.y + this.offsetY - lift) * this.canvas.clientHeight / this.canvas.height,
+    };
+  }
+
+  hit(clientX, clientY, targets = []) {
     const rect = this.canvas.getBoundingClientRect();
     const x = (clientX - rect.left) * this.canvas.width / rect.width - this.offsetX;
     const y = (clientY - rect.top) * this.canvas.height / rect.height - this.offsetY;
+    // A tap on a zombie's head can land several tiles behind its feet.
+    let best = null, distance = Infinity;
+    for (const unit of targets) {
+      const p = this.positions[unit.position], dx = Math.abs(x - p.x), dy = p.y - y;
+      if (dx > 12 || dy < -4 || dy > 35) continue;
+      const score = Math.min(Math.abs(dy), Math.abs(dy - 19));
+      if (score < distance) { best = unit.position; distance = score; }
+    }
+    if (best !== null) return best;
     // Match the visible top face, even where a high tile hides a lower one.
     for (let i = order.length - 1; i >= 0; i--) {
       const tile = order[i], p = this.positions[tile.id];
@@ -174,9 +233,11 @@ export class Field {
 
   // Bake terrain and movement highlights in the same depth order. A higher
   // foreground tile must cover the edge of the highlighted tile behind it.
-  paintTerrain(battle) {
+  paintTerrain(battle, effect) {
     const ctx = this.land.getContext('2d');
     const h = this.h;
+    const targets = new Set(battle.targets.map(u => u.position));
+    const aim = effect?.target.position ?? battle.forecast?.target.position;
     ctx.clearRect(0, 0, this.land.width, this.land.height);
     for (const [index, tile] of order.entries()) {
       const id = tile.id;
@@ -187,7 +248,14 @@ export class Field {
         oval(ctx, x + 4, y, tree ? 18 : 15, tree ? 7 : 6, '#29423262');
         oval(ctx, x + 1, y, 12, 4, '#1936335c');
       }
-      if (battle.active.enemy || battle.moved || !battle.routes.has(id)) continue;
+      if (id === aim || (!battle.active.enemy && targets.has(id))) {
+        const gold = id === aim && !battle.active.enemy;
+        diamond(ctx, x, y, 28, h, '#5a2539');
+        diamond(ctx, x, y, 26, h - 1, gold ? '#fff6b2' : '#ffd3bd');
+        diamond(ctx, x, y, 23, h - 3, gold ? '#ffba39' : '#df4746');
+        continue;
+      }
+      if (aim !== undefined || battle.active.enemy || battle.moved || !battle.routes.has(id)) continue;
       if (battle.target === id) {
         diamond(ctx, x, y, 28, h, '#442c38');
         diamond(ctx, x, y, 26, h - 1, '#fff6ad');
@@ -206,11 +274,11 @@ export class Field {
     }
   }
 
-  drawTiles(battle) {
+  drawTiles(battle, effect) {
     const ctx = this.ctx;
-    const key = [battle.turn, battle.position, battle.moved, battle.target, this.hover].join(':');
+    const key = [battle.turn, battle.position, battle.moved, battle.attacked, battle.target, effect?.target.position, this.hover].join(':');
     if (key !== this.lastPaint) {
-      this.paintTerrain(battle);
+      this.paintTerrain(battle, effect);
       this.lastPaint = key;
     }
     ctx.drawImage(this.land, 0, 0);
@@ -245,7 +313,7 @@ export class Field {
     };
   }
 
-  draw(battle, walk, dt) {
+  draw(battle, walk, dt, effect) {
     const ctx = this.ctx, canvas = this.canvas;
     this.tick += dt;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -256,11 +324,26 @@ export class Field {
     }
     ctx.save();
     ctx.translate(this.offsetX, this.offsetY);
-    this.drawTiles(battle);
+    this.drawTiles(battle, effect);
     const player = this.playerPose(battle, walk);
-    const actors = battle.units.map(unit => ({
+    const victim = effect?.target ?? battle.forecast?.target;
+    const impact = victim && this.positions[victim.position];
+    const visible = battle.living;
+    if (effect && !effect.after) visible.push(victim);
+    const actors = visible.map(unit => ({
       ...(unit === battle.active ? player : this.positions[unit.position]), unit,
     }));
+    if (effect) {
+      const t = effect.progress;
+      const dx = impact.x - player.x, dy = impact.y - player.y;
+      const lunge = .32 * Math.sin(Math.PI * Math.min(1, t / .54));
+      const recoil = .19 * Math.sin(Math.PI * clamp((t - .22) / .37, 0, 1));
+      for (const actor of actors) {
+        const shift = actor.unit === battle.active ? lunge : actor.unit === victim ? recoil : 0;
+        actor.x += Math.round(dx * shift);
+        actor.y += Math.round(dy * shift);
+      }
+    }
     const target = this.positions[battle.target ?? this.hover];
     const props = tiles.filter(t => t.object).map(tile => ({ ...this.positions[tile.id], tile }));
     props.push(...actors);
@@ -268,10 +351,13 @@ export class Field {
     for (const prop of props) {
       const { x, y, tile, unit, lift = 0, step = 0, away = false } = prop;
       if (unit) {
+        if (victim && unit !== victim && unit !== battle.active) ctx.globalAlpha = .59;
+        if (effect && unit === victim && !effect.after) ctx.globalAlpha = clamp((.89 - effect.progress) * 2.5, 0, 1);
         const direction = prop.direction ?? unit.facing;
-        ring(ctx, x, y, unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
+        ring(ctx, x, y, unit === victim ? '#ffdc61' : unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
         if (unit.enemy) zombieSprite(ctx, x, y - lift, direction, step, 0, true);
         else survivor(ctx, x, y - lift, direction, away, step, this.tick, unit === battle.units[1]);
+        ctx.globalAlpha = 1;
       } else {
         const tree = tile.object === 'tree';
         const obstacle = tree ? this.trees[tile.id % 2] : this.rock;
@@ -282,10 +368,19 @@ export class Field {
         ctx.globalAlpha = 1;
       }
     }
-    for (const actor of actors) {
-      if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
+    if (effect) {
+      slash(ctx, impact, battle.facing, effect.progress);
+    } else if (victim) {
+      brackets(ctx, impact.x, impact.y, battle.active.enemy ? '#ff7865' : '#ffdc61');
+      if (battle.active.enemy) threat(ctx, player, impact);
+    } else {
+      for (const actor of actors) {
+        if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
+      }
     }
-    if (!walk || battle.active.enemy) pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
+    if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
+      pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
+    }
     ctx.restore();
   }
 }
