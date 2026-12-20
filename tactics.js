@@ -14,17 +14,14 @@ export const heights = Array.from({ length: size }, (_, y) =>
   Array.from({ length: size }, (_, x) => ridges[y >> 1][x >> 1]));
 export const stride = 4;
 export const start = 11 * size + 4;
-const enemies = [
-  ['Ana', 11, 4], ['Bob', 3, 4], ['Carl', 13, 10],
-  ['Dana', 7, 2], ['Eli', 11, 14],
-].map(([name, x, y]) => ({
-  name: 'Zombie ' + name, position: y * size + x, enemy: true, speed: 2, facing: -1, hp: 40, power: 10,
-}));
-
-export const squad = [
+export const initialZombieCount = 5;
+export const safeRadius = 4;
+const zombieNames = ['Ana', 'Bob', 'Carl', 'Dana', 'Eli', 'Faye', 'Gus', 'Hana',
+  'Ian', 'Jade', 'Kai', 'Lena', 'Max', 'Nora', 'Otis', 'Pia', 'Quinn', 'Rex',
+  'Sara', 'Theo', 'Uma', 'Vera', 'Wes', 'Xena', 'Yuri', 'Zoe'];
+export const survivors = [
   { name: 'Finn', speed: 4, position: start, hp: 100, power: 20, facing: 1 },
   { name: 'Ivy', speed: 5, position: 12 * size + 7, hp: 100, power: 20, facing: 1 },
-  ...enemies,
 ];
 
 const objects = new Map();
@@ -73,10 +70,37 @@ export function routesFrom(origin, limit = stride, occupied = new Set()) {
   return routes;
 }
 
+// Sample distinct, unobstructed tiles outside both Euclidean safe disks.
+const spawnTiles = tiles.filter(tile => !tile.object && survivors.every(unit => {
+  const origin = tiles[unit.position];
+  return (tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2;
+}));
+export const maxZombieCount = spawnTiles.length;
+
+export function clampZombieCount(count) {
+  return Math.max(1, Math.min(maxZombieCount,
+    Number.isFinite(count) ? Math.trunc(count) : initialZombieCount));
+}
+
+export function createSquad(count = initialZombieCount, random = Math.random) {
+  const available = [...spawnTiles];
+  const zombies = [];
+  for (let i = 0; i < clampZombieCount(count); i++) {
+    const index = i + Math.floor(random() * (available.length - i));
+    [available[i], available[index]] = [available[index], available[i]];
+    zombies.push({
+      name: 'Zombie ' + (zombieNames[i] ?? String(i + 1)),
+      position: available[i].id, enemy: true, speed: 2, facing: -1, hp: 40, power: 10,
+    });
+  }
+  return [...survivors, ...zombies].map(unit => ({ enemy: false, ...unit, maxHp: unit.hp }));
+}
+
 export class Battle {
-  constructor() {
+  constructor(count = initialZombieCount, random = Math.random) {
     this.turn = 1;
-    this.units = squad.map(unit => ({ enemy: false, ...unit, maxHp: unit.hp }));
+    this.units = createSquad(count, random);
+    this.zombieCount = this.units.length - survivors.length;
     this.active = this.units[0];
     this.beginTurn();
   }

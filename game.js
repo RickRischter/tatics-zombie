@@ -1,5 +1,5 @@
 import { opening } from './opening.js';
-import { Battle, tiles, tileAt } from './tactics.js';
+import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './tactics.js';
 import { Field } from './field.js';
 import { survivor, zombieSprite } from './art.js';
 
@@ -41,6 +41,7 @@ function drawPortrait(canvas, unit) {
 }
 
 function showOrder() {
+  byId('wave-count').textContent = 'Field 01 · ' + battle.living.filter(u => u.enemy).length + ' Zombies';
   const order = byId('order');
   order.classList.toggle('enemy', battle.active.enemy);
   order.replaceChildren();
@@ -63,8 +64,42 @@ function showOrder() {
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
 let updateReady = false;
 
+// A manifest lock works in supported installed apps. In other browsers,
+// keep the game paused until the phone is turned sideways.
+const portraitPhone = matchMedia('(orientation: portrait) and (max-width: 700px) and (any-pointer: coarse)');
+const touchDevice = matchMedia('(any-pointer: coarse)');
+const rotateNotice = byId('rotate-notice');
+const rotateButton = byId('rotate');
+function syncOrientation() {
+  const paused = portraitPhone.matches;
+  rotateNotice.hidden = !paused;
+  title.inert = game.inert = paused;
+  press = null;
+  rotateButton.hidden = typeof screen.orientation?.lock !== 'function';
+  if (!paused && battle) refresh();
+}
+async function requestLandscape(fullscreen = false) {
+  if (!touchDevice.matches || typeof screen.orientation?.lock !== 'function') return;
+  try {
+    await screen.orientation.lock('landscape');
+  } catch {
+    if (!fullscreen || !document.documentElement.requestFullscreen || document.fullscreenElement) return;
+    try {
+      await document.documentElement.requestFullscreen();
+      await screen.orientation.lock('landscape');
+    } catch {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    }
+  }
+}
+rotateButton.onclick = () => requestLandscape(true);
+portraitPhone.addEventListener('change', syncOrientation);
+syncOrientation();
+if (matchMedia('(display-mode: standalone)').matches) requestLandscape();
+
+
 function canAct() {
-  return battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
+  return !portraitPhone.matches && battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
 }
 
 function positionTags() {
@@ -185,14 +220,17 @@ function zoomLabel() {
   zoom.innerHTML = '<i>' + icon(field.zoomed ? 'minus' : 'plus') + '</i>';
 }
 
-function startGame() {
-  if (updateReady) return location.reload();
+function startGame(count = initialZombieCount) {
+  if (updateReady) {
+    try { sessionStorage.setItem('restart-zombies', String(clampZombieCount(count))); } catch {}
+    return location.reload();
+  }
   result.hidden = true;
   damage.hidden = true;
   walk = press = effect = null;
   title.hidden = true;
   game.hidden = false;
-  battle = new Battle();
+  battle = new Battle(count);
   showOrder();
   field.zoomed = false;
   field.resize(battle);
@@ -245,6 +283,13 @@ function finishStrike() {
     byId('outcome').textContent = battle.outcome;
     byId('outcome').classList.toggle('defeat', battle.outcome === 'Defeat');
     byId('summary').textContent = (battle.outcome === 'Victory' ? 'Meadow Ridge is clear' : 'No survivors left') + ' · Turn ' + battle.turn;
+    const count = battle.zombieCount;
+    const more = clampZombieCount(count + 5), less = clampZombieCount(count - 2);
+    byId('more').disabled = count >= maxZombieCount;
+    byId('less').disabled = count <= 1;
+    byId('more-count').textContent = more === count ? 'Maximum' : '+' + (more - count) + ' · ' + more + ' total';
+    byId('less-count').textContent = less === count ? 'Minimum' : '−' + (count - less) + ' · ' + less + ' total';
+    byId('again').textContent = 'Play again · ' + count;
     result.hidden = false;
     byId('again').focus({ preventScroll: true });
   } else if (battle.active.enemy || battle.moved) advance();
@@ -315,9 +360,11 @@ function cycle(direction) {
 
 previousTarget.onclick = () => cycle(-1);
 nextTarget.onclick = () => cycle(1);
-byId('again').onclick = startGame;
+byId('again').onclick = () => startGame(battle.zombieCount);
+byId('more').onclick = () => startGame(battle.zombieCount + 5);
+byId('less').onclick = () => startGame(battle.zombieCount - 2);
 byId('exit').onclick = returnToTitle;
-byId('play').onclick = startGame;
+byId('play').onclick = () => { requestLandscape(); startGame(); };
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
   field.zoomed = !field.zoomed;
@@ -359,6 +406,7 @@ canvas.onpointercancel = () => { press = null; };
 canvas.onpointerleave = () => { field.hover = null; };
 
 document.addEventListener('keydown', event => {
+  if (portraitPhone.matches) return;
   if (event.target.tagName === 'BUTTON' && ['Enter',' '].includes(event.key)) return;
   if (!battle) {
     if (event.key === 'Enter' && !event.repeat) startGame();
@@ -404,6 +452,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.08, (now - (previousTime ?? now)) / 1000);
   previousTime = now;
+  if (portraitPhone.matches) return;
   if (!battle) return intro.draw(dt);
   if (effect) {
     effect.progress += dt / .72;
@@ -434,6 +483,13 @@ function frame(now) {
   field.draw(battle, walk, dt, effect);
 }
 intro.reset();
+try {
+  const requestedCount = sessionStorage.getItem('restart-zombies');
+  if (requestedCount !== null) {
+    sessionStorage.removeItem('restart-zombies');
+    startGame(Number(requestedCount));
+  }
+} catch {}
 requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator) {

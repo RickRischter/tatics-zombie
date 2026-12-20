@@ -27,7 +27,7 @@
     <div id="damage" aria-hidden="true" hidden></div>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
-      <div class="map-name"><small>Field 01</small><h2>Meadow Ridge</h2></div>
+      <div class="map-name"><small id="wave-count">Field 01 · 5 Zombies</small><h2>Meadow Ridge</h2></div>
       <div class="turn panel" aria-live="polite"><i data-icon="sun"></i><span id="turn">Turn 01</span></div>
       <button id="zoom" class="square" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
     </header>
@@ -65,10 +65,22 @@
         <h2 id="outcome"></h2>
         <p id="summary"></p>
         <button id="again" class="action"><i data-icon="play"></i>Play again</button>
+        <div class="wave-actions">
+          <button id="more"><span>More Zombies</span><small id="more-count"></small></button>
+          <button id="less"><span>Less Zombies</span><small id="less-count"></small></button>
+        </div>
         <button id="exit">Back to title</button>
       </div>
     </section>
   </main>
+  <section id="rotate-notice" hidden aria-live="polite">
+    <div class="panel">
+      <div class="rotate-symbol" aria-hidden="true">↻</div>
+      <h2>Landscape only</h2>
+      <p>Turn your phone sideways to play.</p>
+      <button id="rotate" class="action" hidden>Switch to landscape</button>
+    </div>
+  </section>
   <script type="module" src="./game.js"></script>
 </body>
 </html>

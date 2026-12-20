@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Battle, routesFrom, tiles, start, squad, stride, inReach, tileAt } from '../tactics.js';
+import { Battle, routesFrom, tiles, start, stride, inReach, tileAt, createSquad, survivors, safeRadius, maxZombieCount, clampZombieCount } from '../tactics.js';
 
 const playable = tiles.filter(t => !t.object);
+
+// Preserve the original encounter for deterministic combat regression tests.
+function originalBattle() {
+  const battle = new Battle();
+  const positions = [[11, 4], [3, 4], [13, 10], [7, 2], [11, 14]];
+  positions.forEach(([x,y], i) => battle.units[i + 2].position = tileAt(x,y).id);
+  battle.beginTurn();
+  return battle;
+}
 
 test('every unoccupied square is accessible across turns', () => {
   const reachable = routesFrom(start, tiles.length);
@@ -32,9 +41,9 @@ test('paths respect movement allowance, occupied tiles, elevation and grid edges
 });
 
 test('one move per turn, with undo until the turn ends', () => {
-  const battle = new Battle();
+  const battle = originalBattle();
   const destination = battle.routes.keys().next().value;
-  battle.select(squad[2].position);
+  battle.select(battle.units[2].position);
   assert.equal(battle.move(), undefined);
   battle.select(destination);
   battle.move();
@@ -58,7 +67,7 @@ test('one move per turn, with undo until the turn ends', () => {
 });
 
 test('pursuit alone respects occupancy and does not apply attack damage', () => {
-  const battle = new Battle();
+  const battle = originalBattle();
   assert.deepEqual(battle.units.map(u => u.speed), [4,5,2,2,2,2,2]);
   for (let i = 0; i < 70; i++) {
     const occupied = new Set(battle.units.map(u => u.position));
@@ -78,7 +87,7 @@ test('pursuit alone respects occupancy and does not apply attack damage', () => 
 });
 
 function encounter() {
-  const battle = new Battle();
+  const battle = originalBattle();
   const [, , ana, bob, , dana] = battle.units;
   ana.position = tileAt(3, 11).id;
   bob.position = tileAt(4, 10).id;
@@ -123,7 +132,7 @@ test('preview and target cycling are reversible and never damage a unit', () => 
 });
 
 test('allies, distant enemies and defeated units cannot be attacked', () => {
-  const b = new Battle();
+  const b = originalBattle();
   b.units[1].position = tileAt(3, 11).id;
   b.units[2].position = tileAt(5, 11).id;
   b.units[2].hp = 0;
@@ -162,7 +171,7 @@ test('strike then move through the opened tile, without a second action or undo'
 });
 
 test('move then strike, with cancellation and undo only before committing damage', () => {
-  const b = new Battle();
+  const b = originalBattle();
   const ana = b.units[2];
   ana.position = tileAt(4, 9).id;
   const destination = tileAt(4, 10).id;
@@ -188,7 +197,7 @@ test('move then strike, with cancellation and undo only before committing damage
 });
 
 test('a zombie can move two squares, attack and skip a fallen survivor in turn order', () => {
-  const b = new Battle();
+  const b = originalBattle();
   const [finn, ivy, ana, bob] = b.units;
   finn.hp = 10;
   ana.position = tileAt(7, 11).id;
@@ -211,7 +220,7 @@ test('a zombie can move two squares, attack and skip a fallen survivor in turn o
 
 for (const fight of [false, true]) {
   test(fight ? 'survivors can clear the map' : 'the last survivor falling ends the game', () => {
-    const b = new Battle();
+    const b = originalBattle();
     while (!b.outcome && b.turn < 100) {
       assert.ok(b.active.hp > 0);
       if (b.active.enemy) b.pursue();
@@ -228,6 +237,46 @@ for (const fight of [false, true]) {
     b.endTurn();
     assert.equal(b.turn, lastTurn);
     assert.deepEqual(b.targets, []);
-    assert.equal(new Battle().outcome, null);
+    assert.equal(originalBattle().outcome, null);
   });
 }
+
+test('random spawns exclude both radius-four disks, occupied tiles and obstacles', () => {
+  for (const count of [1, 3, 5, 10, 15, 50, maxZombieCount, maxZombieCount + 5]) {
+    for (let i = 0; i < 20; i++) {
+      const units = createSquad(count);
+      assert.equal(units.length, clampZombieCount(count) + 2);
+      assert.equal(new Set(units.map(unit => unit.position)).size, units.length);
+      assert.equal(new Set(units.map(unit => unit.name)).size, units.length);
+      assert.deepEqual(units.slice(0,2).map(unit => unit.position), survivors.map(unit => unit.position));
+      for (const zombie of units.slice(2)) {
+        const tile = tiles[zombie.position];
+        assert.ok(!tile.object);
+        assert.equal(zombie.hp, 40);
+        for (const survivor of survivors) {
+          const origin = tiles[survivor.position];
+          assert.ok((tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2);
+        }
+      }
+    }
+  }
+});
+
+test('a different random sequence changes positions and a replay restores all units', () => {
+  const a = new Battle(10, () => 0);
+  const b = new Battle(10, () => .9);
+  assert.notDeepEqual(a.units.slice(2).map(unit => unit.position), b.units.slice(2).map(unit => unit.position));
+  a.units[0].hp = 10;
+  a.units[2].hp = 0;
+  a.endTurn();
+  const replay = new Battle(a.zombieCount + 5);
+  assert.equal(replay.zombieCount, 15);
+  assert.equal(replay.turn, 1);
+  assert.equal(replay.active.name, 'Finn');
+  assert.equal(replay.units[0].hp, 100);
+  assert.equal(replay.living.length, 17);
+  assert.equal(new Battle(replay.zombieCount - 2).zombieCount, 13);
+  assert.equal(clampZombieCount(-1), 1);
+  assert.equal(clampZombieCount(maxZombieCount + 5), maxZombieCount);
+  assert.equal(new Battle().zombieCount, 5);
+});
