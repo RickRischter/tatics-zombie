@@ -1,6 +1,6 @@
 import { opening } from './opening.js';
 import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './tactics.js';
-import { Field, zoomLevels, defaultZoomLevel } from './field.js';
+import { Field, zoomLevels, defaultZoomLevel, pinchStep } from './field.js';
 import { survivor, zombieSprite } from './art.js';
 
 const byId = id => document.getElementById(id);
@@ -62,6 +62,13 @@ function showOrder() {
 }
 
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
+const boardPointers = new Map();
+let pinch = null;
+function resetBoardInput() {
+  press = pinch = null;
+  boardPointers.clear();
+  canvas.style.cursor = 'grab';
+}
 let updateReady = false;
 let selectedCount = initialZombieCount;
 const autoEndDelay = 1;
@@ -82,7 +89,7 @@ function syncOrientation() {
   const paused = portraitPhone.matches;
   rotateNotice.hidden = !paused;
   syncMenuInteractivity();
-  press = null;
+  resetBoardInput();
   rotateButton.hidden = typeof screen.orientation?.lock !== 'function';
   if (!paused && battle) refresh();
 }
@@ -239,6 +246,7 @@ function setZombieCount(count) {
 }
 
 function openBattleMenu(replay = false) {
+  resetBoardInput();
   const outcome = replay ? battle.outcome : 'New Battle';
   byId('outcome').textContent = outcome;
   byId('outcome').classList.toggle('defeat', outcome === 'Defeat');
@@ -260,7 +268,8 @@ function startGame(count = initialZombieCount) {
   result.hidden = true;
   syncMenuInteractivity();
   damage.hidden = true;
-  walk = press = effect = null;
+  resetBoardInput();
+  walk = effect = null;
   autoEndElapsed = 0;
   title.hidden = true;
   game.hidden = false;
@@ -276,7 +285,8 @@ function startGame(count = initialZombieCount) {
 function returnToTitle() {
   if (updateReady) return location.reload();
   clearTimeout(hintTimer);
-  battle = walk = press = effect = null;
+  resetBoardInput();
+  battle = walk = effect = null;
   autoEndElapsed = 0;
   result.hidden = true;
   syncMenuInteractivity();
@@ -295,7 +305,7 @@ function aimEnemy() {
 
 function advance() {
   autoEndElapsed = 0;
-  press = null;
+  resetBoardInput();
   battle.endTurn();
   field.hover = null;
   showOrder();
@@ -327,7 +337,7 @@ function finishStrike() {
 function confirm() {
   if (!canAct()) return;
   field.hover = null;
-  press = null;
+  resetBoardInput();
   if (battle.forecast) {
     strike();
   } else if (battle.path) {
@@ -396,6 +406,7 @@ byId('exit').onclick = returnToTitle;
 byId('play').onclick = () => { requestLandscape(); openBattleMenu(); };
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
+  resetBoardInput();
   field.zoomLevel = (field.zoomLevel + 1) % zoomLevels.length;
   field.reframe(battle);
   zoomLabel();
@@ -406,13 +417,48 @@ byId('zoom').onclick = () => {
 primary.onclick = confirm;
 secondary.onclick = cancel;
 
+function pinchGeometry() {
+  const [a, b] = boardPointers.values();
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    distance: Math.max(16, Math.hypot(a.x - b.x, a.y - b.y)),
+  };
+}
+
 canvas.onpointerdown = event => {
-  if (!canAct() || !event.isPrimary || event.button !== 0) return;
+  if (!canAct() || event.button !== 0) return;
+  if (boardPointers.size && (event.pointerType !== 'touch' ||
+      [...boardPointers.values()].some(point => point.type !== 'touch'))) return;
+  if (boardPointers.size >= 2 || (!boardPointers.size && !event.isPrimary)) return;
   canvas.setPointerCapture(event.pointerId);
+  boardPointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+  if (boardPointers.size === 2) {
+    const geometry = pinchGeometry();
+    pinch = { midpoint: geometry, reference: geometry.distance };
+    press = null; // Neither finger may commit a tile selection after pinching.
+    field.hover = null;
+    return;
+  }
   press = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: field.panX, panY: field.panY };
 };
 canvas.onpointermove = event => {
-  if (!canAct() || !event.isPrimary) return;
+  if (!canAct()) return;
+  const pointer = boardPointers.get(event.pointerId);
+  if (pointer) {
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    if (pinch && boardPointers.size === 2) {
+      const geometry = pinchGeometry();
+      const { level, reference } = pinchStep(field.zoomLevel, pinch.reference, geometry.distance);
+      const changed = level !== field.zoomLevel;
+      field.zoomAt(level, battle, pinch.midpoint, geometry);
+      pinch = { midpoint: geometry, reference };
+      if (changed) zoomLabel();
+      positionTags();
+      return;
+    }
+  }
   if (press && press.id === event.pointerId) {
     const dx = event.clientX - press.x, dy = event.clientY - press.y;
     if (Math.hypot(dx, dy) > 8) press.dragged = true;
@@ -423,17 +469,24 @@ canvas.onpointermove = event => {
         press.panY + dy * canvas.height / canvas.clientHeight);
       positionTags();
     }
-  } else if (event.pointerType === 'mouse') {
+  } else if (!boardPointers.size && event.pointerType === 'mouse') {
     field.hover = field.hit(event.clientX, event.clientY, battle.targets);
   }
 };
-canvas.onpointerup = event => {
-  if (!press || press.id !== event.pointerId) return;
-  if (!press.dragged) choose(field.hit(event.clientX, event.clientY, battle.targets));
-  press = null;
+function finishPointer(event, cancelled = false) {
+  if (!boardPointers.delete(event.pointerId)) return;
+  // Once a pinch ends, ignore the remaining finger until it is lifted.
+  if (pinch) pinch = null;
+  if (press?.id === event.pointerId) {
+    const tapped = !cancelled && !press.dragged;
+    press = null;
+    if (tapped && canAct()) choose(field.hit(event.clientX, event.clientY, battle.targets));
+  }
   canvas.style.cursor = 'grab';
-};
-canvas.onpointercancel = () => { press = null; canvas.style.cursor = 'grab'; };
+}
+canvas.onpointerup = event => finishPointer(event);
+canvas.onpointercancel = event => finishPointer(event, true);
+canvas.onlostpointercapture = event => finishPointer(event, true);
 canvas.onpointerleave = () => { field.hover = null; };
 
 document.addEventListener('keydown', event => {
@@ -484,7 +537,7 @@ document.addEventListener('keydown', event => {
 });
 
 window.addEventListener('resize', () => {
-  press = null;
+  resetBoardInput();
   if (battle) {
     field.resize(battle);
     positionTags();

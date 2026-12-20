@@ -6,6 +6,27 @@ import { drawValley } from './valley.js';
 export const zoomLevels = Object.freeze([.75, 1, 2.1, 3.2]);
 export const defaultZoomLevel = 1;
 
+// Each 25% change in finger separation moves one discrete zoom step.
+// Keep the remaining separation change so a large pinch can cross several steps.
+export function pinchStep(level, reference, distance) {
+  const factor = 1.25;
+  distance = Math.max(16, distance);
+  reference = Math.max(16, reference);
+  while (level < zoomLevels.length - 1 && distance >= reference * factor) {
+    level++;
+    reference *= factor;
+  }
+  while (level > 0 && distance <= reference / factor) {
+    level--;
+    reference /= factor;
+  }
+  // At either limit, discard excess motion so reversing works immediately.
+  if ((level === 0 && distance < reference) || (level === zoomLevels.length - 1 && distance > reference)) {
+    reference = distance;
+  }
+  return { level, reference };
+}
+
 const halfWidth = 28;
 const rise = 10;
 const depth = 25;
@@ -217,6 +238,22 @@ export class Field {
       x: (point.x + this.offsetX) * this.canvas.clientWidth / this.canvas.width,
       y: (point.y + this.offsetY - lift) * this.canvas.clientHeight / this.canvas.height,
     };
+  }
+
+  // Keep the same world point beneath a moving pinch midpoint.
+  zoomAt(level, battle, from, to = from) {
+    const rect = this.canvas.getBoundingClientRect();
+    const worldX = (from.x - rect.left) * this.canvas.width / rect.width - this.baseX - this.panX;
+    const worldY = (from.y - rect.top) * this.canvas.height / rect.height - this.baseY - this.panY;
+    if (level !== this.zoomLevel) {
+      this.zoomLevel = level;
+      this.reframe(battle);
+    }
+    this.pan(
+      (to.x - rect.left) * this.canvas.width / rect.width - worldX - this.baseX,
+      (to.y - rect.top) * this.canvas.height / rect.height - worldY - this.baseY,
+    );
+    this.hover = null;
   }
 
   hit(clientX, clientY, targets = []) {
