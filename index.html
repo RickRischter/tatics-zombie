@@ -21,7 +21,7 @@
   </main>
   <main id="game" hidden>
     <canvas id="sky" aria-hidden="true"></canvas>
-    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, an eight by eight battlefield" aria-describedby="controls"></canvas>
+    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a sixteen by sixteen battlefield" aria-describedby="controls"></canvas>
     <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Press Escape to cancel. Press the space bar to end your turn. Drag the board when zoomed in.</p>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
@@ -29,12 +29,13 @@
       <div class="turn panel" aria-live="polite"><i data-icon="sun"></i><span id="turn">Turn 01</span></div>
       <button id="zoom" class="square" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
     </header>
+    <aside id="order" aria-label="Turn order" aria-live="polite"></aside>
     <div id="hud">
       <div class="unit panel">
         <canvas id="portrait" width="29" height="29" aria-hidden="true"></canvas>
         <div>
-          <h3>Survivor</h3>
-          <div class="stats"><i data-icon="boot"></i>Move 4 <i data-icon="steps"></i>Ht. <span id="height">1</span></div>
+          <h3 id="name"></h3>
+          <div class="stats"><i data-icon="boot"></i>Move 4 <i data-icon="heart"></i>HP <span id="hp">100</span></div>
         </div>
       </div>
       <div id="hint" role="status"></div>

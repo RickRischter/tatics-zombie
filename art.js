@@ -100,11 +100,17 @@ const backpack = [
   '......kkknnnnnnk......',
 ];
 
-export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tick = 0) {
+const ivyColors = {
+  ...heroColors, h: '#272344', b: '#433870', c: '#65569b', g: '#ad97de',
+  r: '#24e6d5', d: '#177481', o: '#bbffec', j: '#337c76', a: '#57b5a4',
+};
+
+export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tick = 0, ivy = false) {
+  const colors = ivy ? ivyColors : heroColors;
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.scale(direction, 1);
-  const rect = (x, y, w, h, color) => box(ctx, x, y, w, h, heroColors[color]);
+  const rect = (x, y, w, h, color) => box(ctx, x, y, w, h, colors[color]);
   for (const side of [-1, 1]) {
     const foot = side * (4 + stride);
     const lift = side * stride < -1 ? 1 : 0;
@@ -119,9 +125,9 @@ export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tic
   rect(-13,-28,8,4,'k'); rect(-16,-28 + flutter,5,3,'k');
   rect(-12,-27,6,2,'d'); rect(-15,-27 + flutter,5,1,'r');
   rect(-11,-27,4,5,'k'); rect(-10,-26,2,4,'r');
-  sprite(ctx, -11, -36, hair, heroColors);
-  sprite(ctx, -11, -26, away ? backHair : face, heroColors);
-  sprite(ctx, -11, -19, away ? backpack : jacket, heroColors);
+  sprite(ctx, -11, -36, hair, colors);
+  sprite(ctx, -11, -26, away ? backHair : face, colors);
+  sprite(ctx, -11, -19, away ? backpack : jacket, colors);
   ctx.restore();
 }
 

@@ -14,7 +14,7 @@ const icons = {
   back: 'M6 1h2v3H6v2h7v3H6v2h2v3H6v-2H4v-2H2V8H0V7h2V5h2V3h2z',
   next: 'M0 2h3v2h2v2h2v2H5v2H3v2H0V9h2V8h2V6H2V5H0z M7 2h3v2h2v2h2v2h-2v2h-2v2H7V9h2V8h2V6H9V5H7z',
   sun: 'M6 0h2v2H6z M6 12h2v2H6z M0 6h2v2H0z M12 6h2v2h-2z M2 2h2v2H2z M10 2h2v2h-2z M2 10h2v2H2z M10 10h2v2h-2z M5 3h4v1h1v1h1v4h-1v1H9v1H5v-1H4V9H3V5h1V4h1z',
-  steps: 'M0 9h4V6h4V3h5v10H0z',
+  heart: 'M2 1h4v2h2V1h4v2h2v4h-2v2h-2v2H8v2H6v-2H4V9H2V7H0V3h2z',
   boot: 'M2 1h6v5h2v2h3v3H2z M1 12h12v2H1z',
   undo: 'M5 1H3v2H1v2H0v1h1v2h2v2h2V7h5v1h1v3H8v2h4v-1h1v-1h1V7h-1V5h-2V4H5z',
   cancel: 'M2 1h2v2h2v2h2V3h2V1h2v1h1v2h-2v2H9v2h2v2h2v2h-1v1h-2v-2H8V9H6v2H4v2H2v-1H1v-2h2V8h2V6H3V4H1V2h1z',
@@ -25,12 +25,32 @@ function icon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 14 14" fill="currentColor" shape-rendering="crispEdges"><path d="' + icons[name] + '"/></svg>';
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
-const portrait = byId('portrait').getContext('2d');
-portrait.fillStyle = '#54819a';
-portrait.fillRect(0, 0, 29, 29);
-portrait.fillStyle = '#315372';
-for (let i = 0; i < 29; i++) portrait.fillRect(0, 28 - i, i, 1);
-survivor(portrait, 14, 38);
+function drawPortrait(canvas, unit) {
+  const portrait = canvas.getContext('2d');
+  const ivy = unit === battle.units[1];
+  portrait.fillStyle = ivy ? '#7862a2' : '#54819a';
+  portrait.fillRect(0, 0, 29, 29);
+  portrait.fillStyle = ivy ? '#45316a' : '#315372';
+  for (let i = 0; i < 29; i++) portrait.fillRect(0, 28 - i, i, 1);
+  survivor(portrait, 14, 38, 1, false, 0, 0, ivy);
+}
+
+function showOrder() {
+  const order = byId('order');
+  order.replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const unit = i % 2 ? battle.teammate : battle.active;
+    const entry = document.createElement('div');
+    entry.className = 'panel';
+    const label = i === 0 ? 'Now' : i === 1 ? 'Next' : 'T' + (battle.turn + i);
+    entry.innerHTML = '<canvas width="29" height="29"></canvas><div><small>' + label + '</small>' + unit.name + '</div>';
+    drawPortrait(entry.firstChild, unit);
+    order.append(entry);
+  }
+  drawPortrait(byId('portrait'), battle.active);
+  byId('name').textContent = battle.active.name;
+  byId('hp').textContent = battle.active.hp;
+}
 
 let battle = null, walk = null, press = null, hintTimer, previousTime;
 let updateReady = false;
@@ -38,7 +58,7 @@ let updateReady = false;
 function refresh() {
   clearTimeout(hintTimer);
   byId('turn').textContent = 'Turn ' + String(battle.turn).padStart(2, '0');
-  byId('height').textContent = tiles[battle.position].height;
+
   primary.disabled = !!walk;
   secondary.hidden = !!walk || (!battle.moved && !battle.path);
   secondary.title = battle.moved ? 'Undo move' : 'Cancel selection';
@@ -76,6 +96,7 @@ function startGame() {
   title.hidden = true;
   game.hidden = false;
   battle = new Battle();
+  showOrder();
   field.zoomed = false;
   field.resize(battle);
   zoomLabel();
@@ -99,6 +120,7 @@ function confirm() {
     walk = { steps: battle.move(), progress: 0 };
   } else {
     battle.endTurn();
+    showOrder();
     field.centerOn(battle.position);
   }
   refresh();
@@ -123,6 +145,7 @@ function choose(id) {
     refresh();
   } else if (battle.moved) notice('End your turn to move again');
   else if (id === zombie) notice('Training zombie · Stationary');
+  else if (id === battle.teammate.position) notice(battle.teammate.name + ' moves next');
   else if (tiles[id].object) notice('This tile is blocked');
   else if (!battle.routes.has(id)) notice('Out of range');
   else if (id === battle.target) confirm();

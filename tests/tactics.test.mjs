@@ -48,8 +48,11 @@ test('one move per turn, with undo until the turn ends', () => {
   battle.move();
   battle.endTurn();
   assert.equal(battle.turn, 2);
-  assert.equal(battle.origin, destination);
-  assert.ok(battle.routes.has(start));
+  const teammateStart = battle.position;
+  assert.equal(battle.teammate.position, destination);
+  assert.notEqual(teammateStart, destination);
+  assert.ok(!battle.routes.has(destination));
+  battle.endTurn();
   battle.undo();
   assert.equal(battle.position, destination);
 });

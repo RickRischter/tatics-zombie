@@ -131,7 +131,7 @@ export class Field {
     const bottomSpace = short ? 49 : width < 801 ? 110 : 89;
     const available = Math.max(height * .60, height - topSpace - bottomSpace);
     const fit = Math.min(width / this.land.width, available / this.worldHeight);
-    const scale = fit * (this.zoomed ? 1.65 : 1);
+    const scale = fit * (this.zoomed ? 2.1 : 1);
     this.canvas.width = Math.round(width / scale);
     this.canvas.height = Math.round(height / scale);
     this.baseX = (this.canvas.width - this.land.width) / 2;
@@ -259,22 +259,26 @@ export class Field {
     this.drawTiles(battle);
     const player = this.playerPose(battle, walk);
     const enemy = this.positions[zombie];
+    const ally = this.positions[battle.teammate.position];
     const target = this.positions[battle.target ?? this.hover];
     const props = tiles.filter(t => t.object).map(tile => ({ ...this.positions[tile.id], tile }));
-    props.push({ ...player, hero: true }, { ...enemy, enemy: true });
+    props.push({ ...ally, ally: true }, { ...player, hero: true }, { ...enemy, enemy: true });
     props.sort((a,b) => a.y - b.y);
     for (const prop of props) {
       const { x, y, tile } = prop;
       if (prop.hero) {
         ring(ctx, x, y, '#8dfaff');
-        survivor(ctx, x, y - player.lift, player.direction, player.away, player.step, this.tick);
+        survivor(ctx, x, y - player.lift, player.direction, player.away, player.step, this.tick, battle.active === battle.units[1]);
+      } else if (prop.ally) {
+        ring(ctx, x, y, '#e2e7f8');
+        survivor(ctx, x, y, battle.teammate.facing, false, 0, this.tick, battle.teammate === battle.units[1]);
       } else if (prop.enemy) {
         ring(ctx, x, y, '#ff7565');
         zombieSprite(ctx, x, y, -1, 0, 0, true);
       } else {
         const tree = tile.object === 'tree';
         const obstacle = tree ? this.trees[tile.id % 2] : this.rock;
-        const overlaps = [player, enemy, target].some(p => p && p.y < y && y - p.y < obstacle.height &&
+        const overlaps = [player, ally, enemy, target].some(p => p && p.y < y && y - p.y < obstacle.height &&
           Math.abs(p.x - x) < obstacle.width / 2 + 9);
         if (overlaps) ctx.globalAlpha = .35;
         ctx.drawImage(obstacle, x - obstacle.width / 2, y - obstacle.height + 7);
@@ -282,7 +286,7 @@ export class Field {
       }
     }
     pointer(ctx, enemy.x, enemy.y - 48, '#ff5d65');
-    if (!walk) pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#56efff');
+    if (!walk) pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
     ctx.restore();
   }
 }

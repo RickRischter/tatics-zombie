@@ -136,3 +136,26 @@ h3 { margin-bottom:7px; color:var(--cream) }
   #primary i { display:none }
   h2 { font-size:13px }
 }
+.stats i+i { color:#ff7987 }
+#order {
+  position:absolute; top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--button) + 18px);
+  left:max(var(--pad),env(safe-area-inset-left)); pointer-events:none;
+  display:grid; gap:6px; font:17px Ridge,monospace; text-transform:uppercase;
+}
+#order .panel { padding:6px 12px 7px 6px; gap:8px; justify-content:start }
+#order canvas { width:40px }
+#order small { display:block; font-size:11px; margin-bottom:4px; color:#b7b1cc }
+#order .panel:first-child { background:var(--lime); color:var(--ink); box-shadow:inset 0 -4px #6caa46 }
+#order .panel:first-child small { color:#354322 }
+@media(max-width:700px),(max-height:540px) {
+  #order {font-size:12px; gap:3px; top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--button) + 9px)}
+  #order .panel {padding:4px 6px 6px 4px; gap:4px}
+  #order canvas {width:26px}
+  #order small {font-size:9px;margin-bottom:2px}
+}
+@media(max-width:410px) {
+  .stats {gap:2px}
+  #portrait {width:36px}
+  .unit {gap:4px}
+}
+@media(max-width:365px) { .stats i {display:none} .stats {gap:5px} }
