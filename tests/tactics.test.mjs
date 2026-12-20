@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Battle, routesFrom, tiles, start, zombie, stride } from '../tactics.js';
+
+const playable = tiles.filter(t => !t.object && t.id !== zombie);
+
+test('every unoccupied square is accessible across turns', () => {
+  const reachable = routesFrom(start, tiles.length);
+  assert.equal(reachable.size, playable.length - 1);
+  for (const tile of playable) assert.ok(tile.id === start || reachable.has(tile.id));
+});
+
+test('paths respect movement allowance, occupied tiles, elevation and grid edges', () => {
+  for (const origin of playable) {
+    const routes = routesFrom(origin.id);
+    assert.ok(routes.size > 0);
+    assert.ok(!routes.has(origin.id));
+    for (const [destination, path] of routes) {
+      assert.ok(path.length <= stride);
+      let last = origin;
+      for (const id of path) {
+        const tile = tiles[id];
+        assert.notEqual(id, zombie);
+        assert.ok(!tile.object);
+        assert.equal(Math.abs(last.x - tile.x) + Math.abs(last.y - tile.y), 1);
+        assert.ok(Math.abs(last.height - tile.height) <= 1);
+        last = tile;
+      }
+      assert.equal(last.id, destination);
+    }
+  }
+});
+
+test('one move per turn, with undo until the turn ends', () => {
+  const battle = new Battle();
+  const destination = battle.routes.keys().next().value;
+  battle.select(zombie);
+  assert.equal(battle.move(), undefined);
+  battle.select(destination);
+  battle.move();
+  assert.equal(battle.position, destination);
+  battle.select(start);
+  assert.equal(battle.move(), undefined);
+  battle.undo();
+  assert.equal(battle.position, start);
+  assert.equal(battle.turn, 1);
+  battle.select(destination);
+  battle.move();
+  battle.endTurn();
+  assert.equal(battle.turn, 2);
+  assert.equal(battle.origin, destination);
+  assert.ok(battle.routes.has(start));
+  battle.undo();
+  assert.equal(battle.position, destination);
+});

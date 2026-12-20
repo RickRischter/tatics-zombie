@@ -1,7 +1,49 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16132d"><title>Tatics Zombie</title>
-<link rel="manifest" href="./app.webmanifest"><link rel="apple-touch-icon" href="./192.png">
-<style>
-*{box-sizing:border-box}body{margin:0;background:#16132d;color:#fff3d1;font:bold 15px monospace;text-align:center;overflow:hidden}canvas{width:100%;height:100dvh;display:block;image-rendering:pixelated;touch-action:none;cursor:crosshair}header,footer{position:absolute;width:100%;pointer-events:none}header{top:7%}h1{font:1000 clamp(34px,min(10vw,10vh),100px)/.92 Impact,Arial,sans-serif;letter-spacing:-.055em;margin:0;text-shadow:0 5px #401b49;transform:skew(-6deg)}span{color:#c1f765}footer{bottom:7%;font-size:clamp(13px,3vw,17px)}button{pointer-events:auto;background:#c1f765;color:#151329;border:0;padding:10px 16px;font:inherit;cursor:pointer;box-shadow:0 4px #66893e}
-</style>
-<canvas aria-label="Cemitério ao anoitecer"></canvas><header><h1>TATICS <span>ZOMBIE</span></h1></header><footer><p>Toque na tela para mover o zumbi</p><button>Pausar</button></footer>
-<script src="./game.js"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#16132d">
+  <title>Tatics Zombie</title>
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="icon" href="./192.png">
+  <link rel="apple-touch-icon" href="./192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="title">
+    <canvas id="cemetery" aria-label="A zombie roaming a cemetery at sunset"></canvas>
+    <h1>TATICS <span>ZOMBIE</span></h1>
+    <footer>
+      <p>Tap anywhere to move the zombie</p>
+      <button id="play" class="action"><i data-icon="play"></i>Play</button>
+    </footer>
+  </main>
+  <main id="game" hidden>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, an eight by eight battlefield" aria-describedby="controls"></canvas>
+    <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Press Escape to cancel. Press the space bar to end your turn. Drag the board when zoomed in.</p>
+    <header>
+      <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
+      <div class="map-name"><small>Field 01</small><h2>Meadow Ridge</h2></div>
+      <div class="turn panel" aria-live="polite"><i data-icon="sun"></i><span id="turn">Turn 01</span></div>
+      <button id="zoom" class="square" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
+    </header>
+    <div id="hud">
+      <div class="unit panel">
+        <canvas id="portrait" width="29" height="29" aria-hidden="true"></canvas>
+        <div>
+          <h3>Survivor</h3>
+          <div class="stats"><i data-icon="boot"></i>Move 4 <i data-icon="steps"></i>Ht. <span id="height">1</span></div>
+        </div>
+      </div>
+      <div id="hint" role="status"></div>
+      <div id="actions">
+        <button id="secondary" class="square" hidden></button>
+        <button id="primary" class="action"></button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
