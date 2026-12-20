@@ -1,5 +1,5 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v8';
+const current = prefix + 'v9';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
   './192.png', './512.png', './game.js', './opening.js', './art.js',

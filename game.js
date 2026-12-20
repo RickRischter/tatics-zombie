@@ -1,6 +1,6 @@
 import { opening } from './opening.js';
 import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './tactics.js';
-import { Field } from './field.js';
+import { Field, zoomLevels, defaultZoomLevel } from './field.js';
 import { survivor, zombieSprite } from './art.js';
 
 const byId = id => document.getElementById(id);
@@ -224,9 +224,11 @@ function notice(text) {
 
 function zoomLabel() {
   const zoom = byId('zoom');
-  zoom.title = field.zoomed ? 'Zoom out' : 'Zoom in';
+  const level = field.zoomLevel + 1;
+  const widestNext = level === zoomLevels.length;
+  zoom.title = 'Zoom ' + level + ' of ' + zoomLevels.length + ' · ' + (widestNext ? 'Zoom out' : 'Zoom in');
   zoom.setAttribute('aria-label', zoom.title);
-  zoom.innerHTML = '<i>' + icon(field.zoomed ? 'minus' : 'plus') + '</i>';
+  zoom.innerHTML = '<i>' + icon(widestNext ? 'minus' : 'plus') + '</i><span class="zoom-level">' + level + '/' + zoomLevels.length + '</span>';
 }
 
 function setZombieCount(count) {
@@ -264,7 +266,7 @@ function startGame(count = initialZombieCount) {
   game.hidden = false;
   battle = new Battle(count);
   showOrder();
-  field.zoomed = false;
+  field.zoomLevel = defaultZoomLevel;
   field.resize(battle);
   zoomLabel();
   refresh();
@@ -394,11 +396,11 @@ byId('exit').onclick = returnToTitle;
 byId('play').onclick = () => { requestLandscape(); openBattleMenu(); };
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
-  field.zoomed = !field.zoomed;
+  field.zoomLevel = (field.zoomLevel + 1) % zoomLevels.length;
   field.reframe(battle);
   zoomLabel();
   refresh();
-  if (field.zoomed && canAct() && !battle.forecast) notice('Drag to pan the map');
+  if (canAct() && !battle.forecast) notice('Drag to pan the map');
   canvas.focus({ preventScroll: true });
 };
 primary.onclick = confirm;
@@ -414,7 +416,8 @@ canvas.onpointermove = event => {
   if (press && press.id === event.pointerId) {
     const dx = event.clientX - press.x, dy = event.clientY - press.y;
     if (Math.hypot(dx, dy) > 8) press.dragged = true;
-    if (press.dragged && field.zoomed) {
+    if (press.dragged) {
+      canvas.style.cursor = 'grabbing';
       field.hover = null;
       field.pan(press.panX + dx * canvas.width / canvas.clientWidth,
         press.panY + dy * canvas.height / canvas.clientHeight);
@@ -428,8 +431,9 @@ canvas.onpointerup = event => {
   if (!press || press.id !== event.pointerId) return;
   if (!press.dragged) choose(field.hit(event.clientX, event.clientY, battle.targets));
   press = null;
+  canvas.style.cursor = 'grab';
 };
-canvas.onpointercancel = () => { press = null; };
+canvas.onpointercancel = () => { press = null; canvas.style.cursor = 'grab'; };
 canvas.onpointerleave = () => { field.hover = null; };
 
 document.addEventListener('keydown', event => {

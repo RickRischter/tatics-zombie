@@ -2,6 +2,10 @@ import { tiles, size } from './tactics.js';
 import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from './art.js';
 import { drawValley } from './valley.js';
 
+// Keep the two original levels and add a wider overview and close-up.
+export const zoomLevels = Object.freeze([.75, 1, 2.1, 3.2]);
+export const defaultZoomLevel = 1;
+
 const halfWidth = 28;
 const rise = 10;
 const depth = 25;
@@ -143,7 +147,7 @@ export class Field {
     this.canvas = canvas;
     this.backdrop = backdrop;
     this.ctx = canvas.getContext('2d');
-    this.zoomed = false;
+    this.zoomLevel = defaultZoomLevel;
     this.rock = rockSprite();
     this.trees = [treeSprite(0), treeSprite(1)];
     this.hover = null;
@@ -173,22 +177,27 @@ export class Field {
     const bottomSpace = short ? 49 : width < 801 ? 110 : 89;
     const available = Math.max(height * .60, height - topSpace - bottomSpace);
     const fit = Math.min(width / this.land.width, available / this.worldHeight);
-    const scale = fit * (this.zoomed ? 2.1 : 1);
+    const scale = fit * zoomLevels[this.zoomLevel];
     this.canvas.width = Math.round(width / scale);
     this.canvas.height = Math.round(height / scale);
     this.baseX = (this.canvas.width - this.land.width) / 2;
     this.baseY = (this.canvas.height - this.land.height + (topSpace - bottomSpace) / scale) / 2;
-    this.panLimitX = Math.max(0, -this.baseX);
-    this.panLimitY = Math.max(0, (this.land.height - available / scale) / 2);
+    // Allow any tile to reach the middle of the usable viewport, plus
+    // some overscroll, instead of stopping as soon as a map edge is visible.
+    // The extra room keeps corner units clear of fixed HUD panels.
+    const marginX = Math.min(halfWidth * 2, this.canvas.width * .12);
+    const marginY = Math.min(halfWidth * 2, this.canvas.height * .12);
+    this.panLimitX = Math.max(...this.positions.map(p => Math.abs(this.land.width / 2 - p.x))) + marginX;
+    this.panLimitY = Math.max(...this.positions.map(p => Math.abs(this.land.height / 2 - p.y + 12))) + marginY;
     this.panX = this.panY = 0;
     this.ctx.imageSmoothingEnabled = false;
     this.hover = null;
     this.centerOn(battle.position);
-    this.canvas.style.cursor = this.zoomed ? 'grab' : 'pointer';
+    this.canvas.style.cursor = 'grab';
   }
 
   centerOn(id) {
-    if (this.zoomed) {
+    if (this.zoomLevel > defaultZoomLevel) {
       const point = this.positions[id];
       this.pan(this.land.width / 2 - point.x, this.land.height / 2 - point.y + 12);
     }
