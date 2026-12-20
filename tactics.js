@@ -198,6 +198,11 @@ export class Battle {
     return steps;
   }
 
+  // An unused action only keeps the turn open if it is currently legal.
+  get actionsComplete() {
+    return (this.moved || this.routes.size === 0) && this.targets.length === 0;
+  }
+
   get canUndo() { return this.moved && !this.attacked; }
 
   undo() {

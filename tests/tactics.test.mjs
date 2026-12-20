@@ -280,3 +280,49 @@ test('a different random sequence changes positions and a replay restores all un
   assert.equal(clampZombieCount(maxZombieCount + 5), maxZombieCount);
   assert.equal(new Battle().zombieCount, 5);
 });
+
+test('a player with movement remaining can keep playing even without an attack target', () => {
+  const b = originalBattle();
+  assert.equal(b.targets.length, 0);
+  assert.equal(b.actionsComplete, false);
+  b.select(b.routes.keys().next().value);
+  b.move();
+  assert.equal(b.actionsComplete, true);
+  b.undo();
+  assert.equal(b.actionsComplete, false);
+});
+
+test('moving next to a zombie keeps the attack available', () => {
+  const b = originalBattle();
+  const ana = b.units[2];
+  ana.position = tileAt(4, 9).id;
+  b.beginTurn();
+  b.select(tileAt(4, 10).id);
+  b.move();
+  assert.equal(b.actionsComplete, false);
+  b.select(ana.position);
+  b.strike();
+  assert.equal(b.actionsComplete, true);
+});
+
+test('attacking first keeps the move available; moving then completes the turn', () => {
+  const { battle, bob } = encounter();
+  battle.select(bob.position);
+  battle.strike();
+  assert.equal(battle.actionsComplete, false);
+  battle.select(bob.position);
+  battle.move();
+  assert.equal(battle.actionsComplete, true);
+});
+
+test('a fully blocked survivor can end automatically, but an adjacent attack keeps the turn open', () => {
+  const b = originalBattle();
+  b.routes.clear();
+  assert.equal(b.actionsComplete, true);
+  const ana = b.units[2];
+  ana.position = tileAt(4, 10).id;
+  assert.equal(b.actionsComplete, false);
+  b.select(ana.position);
+  b.strike();
+  assert.equal(b.actionsComplete, true);
+});

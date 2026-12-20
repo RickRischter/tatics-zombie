@@ -63,6 +63,8 @@ function showOrder() {
 
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
 let updateReady = false;
+const autoEndDelay = 1;
+let autoEndElapsed = 0;
 
 // A manifest lock works in supported installed apps. In other browsers,
 // keep the game paused until the phone is turned sideways.
@@ -200,7 +202,8 @@ function refresh() {
     hint = length + (length === 1 ? ' step' : ' steps') + ' / ' + battle.active.speed + '   ·   Height ' + tiles[battle.target].height;
   } else {
     primary.innerHTML = 'End Turn<i>' + icon('next') + '</i>';
-    if (battle.attacked) hint = battle.routes.size ? 'Strike complete. Move or end turn.' : 'No moves left. End your turn.';
+    if (!battle.outcome && battle.actionsComplete) hint = 'Turn complete. Ending in 1s…';
+    else if (battle.attacked) hint = battle.routes.size ? 'Strike complete. Move or end turn.' : 'No moves left. End your turn.';
     else if (battle.targets.length) hint = battle.moved ? 'Tap a red target to attack' : 'Blue to move · Red to attack';
     else hint = battle.moved ? 'Move complete. End your turn.' : 'Choose a blue tile';
   }
@@ -228,6 +231,7 @@ function startGame(count = initialZombieCount) {
   result.hidden = true;
   damage.hidden = true;
   walk = press = effect = null;
+  autoEndElapsed = 0;
   title.hidden = true;
   game.hidden = false;
   battle = new Battle(count);
@@ -243,6 +247,7 @@ function returnToTitle() {
   if (updateReady) return location.reload();
   clearTimeout(hintTimer);
   battle = walk = press = effect = null;
+  autoEndElapsed = 0;
   game.hidden = true;
   title.hidden = false;
   intro.reset();
@@ -256,6 +261,7 @@ function aimEnemy() {
 }
 
 function advance() {
+  autoEndElapsed = 0;
   press = null;
   battle.endTurn();
   field.hover = null;
@@ -292,7 +298,7 @@ function finishStrike() {
     byId('again').textContent = 'Play again · ' + count;
     result.hidden = false;
     byId('again').focus({ preventScroll: true });
-  } else if (battle.active.enemy || battle.moved) advance();
+  } else if (battle.active.enemy) advance();
   refresh();
 }
 
@@ -316,6 +322,7 @@ function cancel() {
   if (battle.target !== null) battle.select(null);
   else if (battle.canUndo) {
     battle.undo();
+    autoEndElapsed = 0;
     field.centerOn(battle.position);
   }
   field.hover = null;
@@ -469,7 +476,6 @@ function frame(now) {
       walk = null;
       field.centerOn(battle.position);
       if (battle.active.enemy) aimEnemy();
-      else if (battle.attacked) advance();
       refresh();
     }
   } else if (battle.active.enemy && !battle.outcome) {
@@ -479,6 +485,15 @@ function frame(now) {
       else advance();
       refresh();
     }
+  } else if (!battle.active.enemy && !battle.outcome && battle.actionsComplete) {
+    // Wait after animations, and pause the countdown in portrait mode.
+    autoEndElapsed += dt;
+    if (autoEndElapsed >= autoEndDelay) {
+      advance();
+      refresh();
+    }
+  } else {
+    autoEndElapsed = 0;
   }
   field.draw(battle, walk, dt, effect);
 }
