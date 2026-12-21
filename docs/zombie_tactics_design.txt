@@ -1,5 +1,5 @@
 ZOMBIE TACTICS — GAME DESIGN NOTES
-Version 0.4 | December 21, 2026
+Version 0.5 | December 21, 2026
 Working design document
 
 Status convention: CORE denotes agreed design direction; PROVISIONAL denotes suggested mechanics or numerical examples requiring playtesting; TODO denotes future exploration. This document describes the design, not the current implementation status.
@@ -193,7 +193,31 @@ Explore procedural motion for walking, breathing, fatigue, posture, arm swing, c
 
 Prototype a small articulated 2D skeleton on one survivor. Anchor the feet and attach pixel art parts to the hips, torso, head and limbs. Compare the same walk at rest and under heavy fatigue by varying torso lean, stride length, arm swing and breathing rate. Check for jitter, foot sliding and silhouette readability at all four zoom levels before deciding whether to expand the system.
 
-15. GAME REFERENCES FOR FURTHER STUDY
+15. SOUND AND AUDIOVISUAL DIRECTION
+===================================
+First audio test. Use one short, synthesized impact sound for a confirmed melee hit by either side. Keep selection, previews, movement, music and ambience silent for this test.
+
+Audio production [TODO]. Focus on SuperCollider for deeper synthesis and sound design experiments. The PWA should remain playable without installing production tools. Explore rendering sounds offline and playing them through Web Audio. Keep isolated environmental recordings of bird calls, wolf howls and thunder so each can be placed, timed and mixed independently. Keep separate visual effects for smoke, falling snow and other weather.
+
+Micro scale [TODO]. Drive sound and animation from the same underlying motion and character state. A survivor's fatigue can change stride, posture, breathing rate and animation intensity. Use a shared breathing phase to align chest motion with inhalation and exhalation. Trigger steps at foot contact. Link a swing's sound to weapon speed and its impact to actual contact. Prototype these links later, starting with one character. Keep tactical noise and hearing independent of speaker volume.
+
+Macro scale [TODO]. Share the AI director's assessment of battle pressure with the ambient music and visual effects. Explore layering instruments, darkening the scene or introducing a red tint as danger increases. Smooth transitions, preserve tactical readability and allow quieter music while the player thinks. Keep critical feedback available with audio muted. Changes to presentation must never alter combat outcomes.
+
+16. SHARED GAME AND DISTRIBUTION
+================================
+Maintain one HTML, CSS and JavaScript game with two platform entry paths.
+
+                   Shared game
+                    /        \
+                  PWA       Electron
+                   |            |
+           Browser / phone   Desktop executable
+                                |
+                           Steam (future)
+
+Keep tactical rules in src/core, reusable pixel artwork in src/art, drawing and camera work in src/rendering and sound in src/audio. Both platforms use the same board, interface and combat rules. The PWA handles mobile orientation, offline caching and updates. The Electron host loads local files. Desktop packaging and Steam integration remain future work.
+
+17. GAME REFERENCES FOR FURTHER STUDY
 ====================================
 Battle Brothers — fatigue-driven availability of combat skills and tactical action economy. https://battlebrothersgame.com/tactical-combat-mechanics/
 Stoneshard — energy, accumulated fatigue and reduction of maximum energy. https://stoneshard.com/wiki/Fatigue_%26_Resting

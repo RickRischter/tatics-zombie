@@ -1,7 +1,9 @@
-import { opening } from './opening.js';
-import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './tactics.js';
-import { Field, zoomLevels, defaultZoomLevel, pinchStep } from './field.js';
-import { survivor, zombieSprite } from './art.js';
+import { platform } from './bootstrap.js';
+import { unlockAudio, playImpact } from './src/audio/impact.js';
+import { opening } from './src/rendering/opening.js';
+import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
+import { Field, zoomLevels, defaultZoomLevel, pinchStep } from './src/rendering/field.js';
+import { survivor, zombieSprite } from './src/art/index.js';
 
 const byId = id => document.getElementById(id);
 const title = byId('title'), game = byId('game');
@@ -69,17 +71,11 @@ function resetBoardInput() {
   boardPointers.clear();
   canvas.style.cursor = 'grab';
 }
-let updateReady = false;
 let selectedCount = initialZombieCount;
 const autoEndDelay = 1;
 let autoEndElapsed = 0;
 
-// A manifest lock works in supported installed apps. In other browsers,
-// keep the game paused until the phone is turned sideways.
-const portraitPhone = matchMedia('(orientation: portrait) and (max-width: 700px) and (any-pointer: coarse)');
-const touchDevice = matchMedia('(any-pointer: coarse)');
-const rotateNotice = byId('rotate-notice');
-const rotateButton = byId('rotate');
+const { portraitPhone, requestLandscape } = platform;
 function syncMenuInteractivity() {
   const paused = portraitPhone.matches;
   title.inert = game.inert = paused || !result.hidden;
@@ -87,31 +83,12 @@ function syncMenuInteractivity() {
 }
 function syncOrientation() {
   const paused = portraitPhone.matches;
-  rotateNotice.hidden = !paused;
   syncMenuInteractivity();
   resetBoardInput();
-  rotateButton.hidden = typeof screen.orientation?.lock !== 'function';
   if (!paused && battle) refresh();
 }
-async function requestLandscape(fullscreen = false) {
-  if (!touchDevice.matches || typeof screen.orientation?.lock !== 'function') return;
-  try {
-    await screen.orientation.lock('landscape');
-  } catch {
-    if (!fullscreen || !document.documentElement.requestFullscreen || document.fullscreenElement) return;
-    try {
-      await document.documentElement.requestFullscreen();
-      await screen.orientation.lock('landscape');
-    } catch {
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-    }
-  }
-}
-rotateButton.onclick = () => requestLandscape(true);
-portraitPhone.addEventListener('change', syncOrientation);
+platform.initialize(syncOrientation, () => Boolean(battle || !result.hidden));
 syncOrientation();
-if (matchMedia('(display-mode: standalone)').matches) requestLandscape();
-
 
 function canAct() {
   return !portraitPhone.matches && battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
@@ -261,10 +238,7 @@ function openBattleMenu(replay = false) {
 }
 
 function startGame(count = initialZombieCount) {
-  if (updateReady) {
-    try { sessionStorage.setItem('restart-zombies', String(clampZombieCount(count))); } catch {}
-    return location.reload();
-  }
+  if (platform.applyUpdate(clampZombieCount(count))) return;
   result.hidden = true;
   syncMenuInteractivity();
   damage.hidden = true;
@@ -283,7 +257,7 @@ function startGame(count = initialZombieCount) {
 }
 
 function returnToTitle() {
-  if (updateReady) return location.reload();
+  if (platform.applyUpdate()) return;
   clearTimeout(hintTimer);
   resetBoardInput();
   battle = walk = effect = null;
@@ -399,11 +373,11 @@ function cycle(direction) {
 
 previousTarget.onclick = () => cycle(-1);
 nextTarget.onclick = () => cycle(1);
-byId('again').onclick = () => startGame(selectedCount);
+byId('again').onclick = () => { unlockAudio(); startGame(selectedCount); };
 byId('more').onclick = () => setZombieCount(selectedCount + 1);
 byId('less').onclick = () => setZombieCount(selectedCount - 1);
 byId('exit').onclick = returnToTitle;
-byId('play').onclick = () => { requestLandscape(); openBattleMenu(); };
+byId('play').onclick = () => { unlockAudio(); requestLandscape(); openBattleMenu(); };
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
   resetBoardInput();
@@ -414,7 +388,7 @@ byId('zoom').onclick = () => {
   if (canAct() && !battle.forecast) notice('Drag to pan the map');
   canvas.focus({ preventScroll: true });
 };
-primary.onclick = confirm;
+primary.onclick = () => { unlockAudio(); confirm(); };
 secondary.onclick = cancel;
 
 function pinchGeometry() {
@@ -428,6 +402,7 @@ function pinchGeometry() {
 
 canvas.onpointerdown = event => {
   if (!canAct() || event.button !== 0) return;
+  unlockAudio();
   if (boardPointers.size && (event.pointerType !== 'touch' ||
       [...boardPointers.values()].some(point => point.type !== 'touch'))) return;
   if (boardPointers.size >= 2 || (!boardPointers.size && !event.isPrimary)) return;
@@ -491,6 +466,7 @@ canvas.onpointerleave = () => { field.hover = null; };
 
 document.addEventListener('keydown', event => {
   if (portraitPhone.matches) return;
+  if (event.key === 'Enter' || event.key === ' ') unlockAudio();
   if (event.target.tagName === 'BUTTON' && ['Enter',' '].includes(event.key)) return;
   if (!result.hidden) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -552,7 +528,9 @@ function frame(now) {
   if (portraitPhone.matches) return;
   if (!battle) return intro.draw(dt);
   if (effect) {
+    const previousProgress = effect.progress;
     effect.progress += dt / .72;
+    if (previousProgress <= .23 && effect.progress > .23) playImpact();
     if (effect.progress >= 1) finishStrike();
     else if (effect.progress > .23) {
       const point = field.screenPoint(effect.target.position, 40);
@@ -588,25 +566,6 @@ function frame(now) {
   field.draw(battle, walk, dt, effect);
 }
 intro.reset();
-try {
-  const requestedCount = sessionStorage.getItem('restart-zombies');
-  if (requestedCount !== null) {
-    sessionStorage.removeItem('restart-zombies');
-    startGame(Number(requestedCount));
-  }
-} catch {}
+const requestedCount = platform.pendingBattle();
+if (requestedCount !== null) startGame(requestedCount);
 requestAnimationFrame(frame);
-
-if ('serviceWorker' in navigator) {
-  const controlled = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!controlled) return;
-    if (battle || !result.hidden) updateReady = true;
-    else location.reload();
-  });
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && navigator.onLine) registration.update().catch(console.warn);
-    });
-  }).catch(console.warn);
-}

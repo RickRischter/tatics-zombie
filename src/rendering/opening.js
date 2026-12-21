@@ -1,4 +1,4 @@
-import { box, oval, zombieSprite } from './art.js';
+import { box, oval, zombieSprite } from '../art/index.js';
 
 export function opening(canvas) {
   const ctx = canvas.getContext('2d');

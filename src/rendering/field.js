@@ -1,5 +1,5 @@
-import { tiles, size } from './tactics.js';
-import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from './art.js';
+import { tiles, size } from '../core/tactics.js';
+import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from '../art/index.js';
 import { drawValley } from './valley.js';
 
 // Keep the two original levels and add a wider overview and close-up.

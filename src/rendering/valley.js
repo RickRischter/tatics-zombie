@@ -1,4 +1,4 @@
-import { box, oval, randomSequence } from './art.js';
+import { box, oval, randomSequence } from '../art/index.js';
 
 // Paint the distant valley once per resize, at a smaller pixel scale than the units.
 export function drawValley(canvas) {

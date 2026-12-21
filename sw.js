@@ -1,9 +1,18 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v10';
+const current = prefix + 'v11';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
-  './192.png', './512.png', './game.js', './opening.js', './art.js',
-  './field.js', './tactics.js', './valley.js',
+  './192.png', './512.png', './game.js', './bootstrap.js', './platforms/pwa/client.js',
+  './src/art/humans/survivor.js',
+  './src/art/index.js',
+  './src/art/objects/vegetation.js',
+  './src/art/pixels.js',
+  './src/art/zombies/common.js',
+  './src/audio/impact.js',
+  './src/core/tactics.js',
+  './src/rendering/field.js',
+  './src/rendering/opening.js',
+  './src/rendering/valley.js',
 ];
 
 self.addEventListener('install', event => {

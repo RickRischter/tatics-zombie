@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Field, zoomLevels, defaultZoomLevel, pinchStep } from '../field.js';
-import { Battle, tiles, size } from '../tactics.js';
+import { Field, zoomLevels, defaultZoomLevel, pinchStep } from '../src/rendering/field.js';
+import { Battle, tiles, size } from '../src/core/tactics.js';
 
 // Canvas drawing is irrelevant here; exercise the real projection and hit
 // testing with a lightweight stand-in for the browser's rendering context.
