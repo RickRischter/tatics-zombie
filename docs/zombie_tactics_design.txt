@@ -1,5 +1,5 @@
 ZOMBIE TACTICS — GAME DESIGN NOTES
-Version 0.3 | December 21, 2026
+Version 0.4 | December 21, 2026
 Working design document
 
 Status convention: CORE denotes agreed design direction; PROVISIONAL denotes suggested mechanics or numerical examples requiring playtesting; TODO denotes future exploration. This document describes the design, not the current implementation status.
@@ -182,6 +182,16 @@ Armored — Make the protective equipment visible in the outline. It should be h
 Burning — Add animated layers of flame and smoke. Give the flames a recognizable outline throughout the animation. While alive it damages nearby units. Its death has no special effect and ends the proximity damage. Range, timing, damage and whether other zombies are affected remain open.
 
 Dread [PROVISIONAL] — A frightening zombie that debuffs humans. One possible design is a towering, unnaturally thin figure with a tilted head and arms hanging nearly to the ground. Survivors who can see it suffer Fear and temporarily lose access to counterattacks. Breaking line of sight or killing it restores those reactions. Playtest whether this gives survivors a meaningful choice between taking cover and confronting it. The name, silhouette, trigger and exact penalty are proposals.
+
+Camera rotation and character facing [TODO]
+Explore rotating the board in 90-degree steps to reveal tiles hidden by scenery. Keep simulation coordinates fixed and rotate the view. Check depth ordering, tile picking and directional controls after each turn of the camera.
+
+Try keeping characters facing the camera at all four angles. Project their feet onto the board and use horizontal mirroring, posture and weapon motion to show movement and attack direction. Test whether players can identify the attacker and target when both are aligned vertically on screen. Eight directional drawings are optional. Consider a separate back view only if the camera-facing approach proves hard to read.
+
+Procedural animation and a 2D skeleton [TODO]
+Explore procedural motion for walking, breathing, fatigue, posture, arm swing, clothing and reactions to the environment. Use separate procedural effects for fire, smoke and liquids.
+
+Prototype a small articulated 2D skeleton on one survivor. Anchor the feet and attach pixel art parts to the hips, torso, head and limbs. Compare the same walk at rest and under heavy fatigue by varying torso lean, stride length, arm swing and breathing rate. Check for jitter, foot sliding and silhouette readability at all four zoom levels before deciding whether to expand the system.
 
 15. GAME REFERENCES FOR FURTHER STUDY
 ====================================
