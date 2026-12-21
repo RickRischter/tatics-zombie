@@ -1,5 +1,5 @@
 ZOMBIE TACTICS — GAME DESIGN NOTES
-Version 0.2 | December 21, 2026
+Version 0.3 | December 21, 2026
 Working design document
 
 Status convention: CORE denotes agreed design direction; PROVISIONAL denotes suggested mechanics or numerical examples requiring playtesting; TODO denotes future exploration. This document describes the design, not the current implementation status.
@@ -159,13 +159,31 @@ TODO 8 — Endgame. The first campaign must have a defined ending after its tent
 
 TODO 9 — Cosmetic zombie variety [CORE DIRECTION]. Introduce small decorative overlays on zombie sprites, such as leaves, twigs or small branches caught on their bodies or clothing. These variations are purely aesthetic: they must not change stats, behavior, abilities, collision or tactical rules. The purpose is to make individuals visually distinct even within the same zombie type.
 
-TODO 10 — Mechanically distinct zombie types [CORE DIRECTION]. New zombie types should introduce genuinely different tactical mechanics rather than merely changing HP, damage, movement or other numerical stats. The first planned special type is the Bloated Zombie: a large, swollen zombie that spreads slime when it dies. The slime covers the tile where it dies and the adjacent tiles, where they exist. Whether diagonal neighbors are included remains open. The designer will specify the gameplay effects of slime later. Its duration, interaction with existing terrain and exact balance are also unresolved. The sprite should make this zombie visually recognizable before engagement.
+TODO 10 — Mechanically distinct zombie types [CORE]. Each special type should change a tactical decision. See Section 14 for the roster, visual requirements and open questions.
 
 TODO 11 — Terrain types. Introduce different terrain conditions, beginning with wet terrain. Explore how distinct terrain types interact with movement, combat and other tactical systems. Their gameplay effects, visual treatment and interactions remain to be specified.
 
 TODO 12 — First campaign: ten authored battles [CORE DIRECTION]. Build a short, linear campaign consisting of exactly ten deliberately designed battles and a defined ending. The encounter sequence is fixed, with no random battles or random encounter generation. Use this limited, controlled campaign to get a feel for the gameplay, pacing, balance, fatigue across encounters and the interaction between mechanics. Avoid expanding the initial campaign into an open-ended survival or procedural system. The narrative, maps, encounter compositions and final objective will be specified later. After testing and refining this campaign, expand toward a larger campaign and a separate roguelike mode. Random encounters and procedural campaign systems belong to later phases of development rather than this first campaign.
 
-14. GAME REFERENCES FOR FURTHER STUDY
+14. ART DIRECTION AND ZOMBIE ROSTER [CORE]
+==========================================
+Keep the current JavaScript and Canvas 2D approach. Combine pixel grids, reusable parts, palettes and procedurally drawn shapes. Continue using procedural animation for movement, poses and effects. Share components wherever the resulting characters remain easy to identify.
+
+Silhouette test. Render each zombie as a solid black shape on white, including at the widest zoom. Players should be able to recognize its type without color, shading or internal details. Check idle and moving poses. Keep cosmetic decorations inside the outline whenever possible. Any protruding leaves, twigs or other details must read clearly as accessories and must never make one type resemble another. Check the decorated variants alongside the undecorated ones.
+
+Common — Reuse the current model with cosmetic variations. This is the baseline for movement and attacks.
+
+Bloated — Give it a distinct body, a large swollen belly and a different posture. While alive it behaves exactly like a Common. On death it bursts, covering its own tile and adjacent tiles with slime. Slime effects, duration, interaction with terrain and whether to include diagonals remain open.
+
+Screamer — Give it a distinctive head and its own screaming animation. Its loud scream buffs nearby zombies. Explore granting extra actions, making them act sooner or changing their behavior to pursue survivors more aggressively. Decide which of these effects to use, their range and duration, and whether multiple screams stack.
+
+Armored — Make the protective equipment visible in the outline. It should be harder to bring down through a mechanic that changes how survivors approach it. Simply increasing HP or defense would miss the goal. The armor mechanic is still open.
+
+Burning — Add animated layers of flame and smoke. Give the flames a recognizable outline throughout the animation. While alive it damages nearby units. Its death has no special effect and ends the proximity damage. Range, timing, damage and whether other zombies are affected remain open.
+
+Dread [PROVISIONAL] — A frightening zombie that debuffs humans. One possible design is a towering, unnaturally thin figure with a tilted head and arms hanging nearly to the ground. Survivors who can see it suffer Fear and temporarily lose access to counterattacks. Breaking line of sight or killing it restores those reactions. Playtest whether this gives survivors a meaningful choice between taking cover and confronting it. The name, silhouette, trigger and exact penalty are proposals.
+
+15. GAME REFERENCES FOR FURTHER STUDY
 ====================================
 Battle Brothers — fatigue-driven availability of combat skills and tactical action economy. https://battlebrothersgame.com/tactical-combat-mechanics/
 Stoneshard — energy, accumulated fatigue and reduction of maximum energy. https://stoneshard.com/wiki/Fatigue_%26_Resting
