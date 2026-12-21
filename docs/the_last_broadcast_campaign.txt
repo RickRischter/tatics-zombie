@@ -1,0 +1,555 @@
+ZOMBIE TACTICS — THE LAST BROADCAST
+First Campaign Design
+Version 0.1 | December 21, 2026
+Companion to zombie_tactics_design.txt
+
+STATUS
+======
+Initial campaign outline, approved as a starting point for development.
+Names, dialogue, dates, map details, supplies and particular mechanics are
+provisional and may change as individual missions are designed and tested.
+Nothing in this document implies that a proposed gameplay mechanic has already
+been implemented.
+
+1. CAMPAIGN SCOPE AND PREMISE
+===========================
+The first playable campaign consists of ten authored tactical battles in a
+fixed chronological sequence, with a beginning, a journey and a definitive
+ending. No random encounters, randomly generated battles or open-world
+exploration are required for this prototype. A larger campaign and a separate
+roguelike mode may follow once the core systems have been tested.
+
+The campaign is inspired by a real journey from Itajuba, Minas Gerais, to
+Rio de Janeiro, Brazil. Use the real geography, vegetation, climate, roads,
+industry and architecture as inspiration while changing place names,
+institutions and fictional events. The places are not intended as exact
+representations of real local facilities or their layouts.
+
+Working title: The Last Broadcast.
+
+Approximately twenty-five years have passed since the collapse of civilization.
+Many survivors were born after the collapse. Communities have established
+small settlements and farms, but large-scale infrastructure remains mostly
+abandoned. Functioning modern equipment is unusual; firearms and ammunition
+are valuable and scarce.
+
+A small agricultural community near the inland mountain town of Santa Aurora
+receives a radio broadcast from a provisional government in the coastal
+capital of Guanara. The message announces that a safe settlement has been
+established and calls surviving communities to come to the city.
+
+The community cannot simply abandon its farms and send everyone into an
+uncertain journey. Two survivors, Finn and Ivy (working names), volunteer to
+travel ahead, confirm that the message is genuine and determine whether the
+others can safely follow. For the prototype, the existing two playable
+characters can serve as the expedition.
+
+The first four missions take place near home. The survivors collect food,
+clothing, containers and carrying equipment, ammunition, protective equipment,
+electronics, tools and communications technology. The remaining six missions
+follow the long journey toward the coast.
+
+The overall story is about reconnecting isolated communities and discovering
+whether society is beginning to recover. The tone should be tense, but not
+relentlessly hopeless. The ending is intended to provide a genuine payoff
+rather than simply revealing that the entire broadcast was a trap.
+
+
+2. GEOGRAPHICAL REFERENCES AND FICTIONAL NAMES
+============================================
+The approximate real-world route used as geographical inspiration is:
+
+Itajuba -> BR-459 and the Mantiqueira mountains -> Piquete -> Lorena ->
+Via Dutra through the Paraiba Valley -> Serra das Araras ->
+the lowlands near Rio -> Avenida Brasil -> Rio de Janeiro.
+
+For the fictional campaign, the journey may cover roughly 300 km over
+approximately three weeks. These figures are preliminary pacing estimates,
+not an exact walking itinerary or guarantee of real-world travel distance.
+
+Real-world reference                 Fictional counterpart
+-----------------------------------------------------------
+Itajuba                              Santa Aurora
+Sapucai River                        Rio das Pedras
+UNIFEI (Federal University           Aurora Institute of Technology
+  of Itajuba)
+Serra da Mantiqueira                 Serra das Brumas
+Piquete                              Pedra Alta
+Lorena                               Sao Lourenco do Vale
+Paraiba Valley                       Vale do Cedro
+Resende                              Porto Ferrugem
+Serra das Araras                     Serra Vermelha
+Baixada Fluminense                   The Lowlands (As Terras Baixas)
+Avenida Brasil                       Republic Avenue (Avenida da Republica)
+Rio de Janeiro                       Guanara
+Guanabara Bay                        Guanara Bay (Baia de Guanara)
+
+Real industrial and educational inspiration near Itajuba:
+- Helibras / Airbus helicopter manufacturing and assembly: large hangars,
+  aerospace industry and machinery. Fictional counterpart: Southern
+  Aeronautics.
+- IMBEL: industrial military manufacturing background. Fictional counterpart:
+  Federal Arsenal. Its fictional warehouses, contents and map layout are
+  invented for the game.
+- Balteau: electrical transformer industry. Fictional counterpart: Aurora
+  Electric. Useful inspiration for transformers, industrial power equipment,
+  power supplies and electrical scenery, either within early missions or
+  later campaign development.
+- UNIFEI: engineering, telecommunications and electronics research.
+  Fictional counterpart: Aurora Institute of Technology. The university
+  mission supplies communications equipment that becomes important at the end.
+
+These are development references, not in-game institution names. The fictional
+setting can combine and rearrange features rather than reproduce actual
+buildings. The first campaign does not need one mission for every reference.
+
+
+3. STORY STRUCTURE AND MISSION OVERVIEW
+======================================
+Act I — Preparing the expedition (missions 1–4).
+Act II — Crossing the mountains and valley (missions 5–8).
+Act III — Entering Guanara and restoring contact (missions 9–10).
+
+Each battle should have a reason to occur in the story and an identifiable
+landscape. Introduce mechanics gradually. Not every tactical encounter needs
+to end with every zombie killed: collecting supplies, crossing a map, reaching
+an exit and defending an objective can all be victory conditions.
+
+MISSION 01 — THE LAST HARVEST
+Location: rural outskirts of Santa Aurora.
+
+Story:
+The survivors begin close to their home settlement, gathering remaining food,
+clothes and basic supplies for the expedition. They still have a relatively
+safe place to return to before departure.
+
+Map and art:
+Green fields, farmland, crops, dirt paths, fences, sheds, trees, stones and
+small buildings. The landscape should resemble the green hills of southern
+Minas Gerais. A quiet, familiar environment with signs of long abandonment
+outside the community's cultivated area.
+
+Objective:
+Collect supplies and secure the area or return to an exit.
+
+Design purpose:
+Start small, building on the existing grassy battlefield prototype. Introduce
+ordinary Common zombies, movement, attacks and the central stamina/fatigue
+concepts. Teach the player why avoiding unnecessary exertion matters even when
+the humans are initially stronger than their enemies.
+
+
+MISSION 02 — THE ARSENAL
+Location: Federal Arsenal, an invented industrial compound near Santa Aurora.
+
+Story:
+The expedition needs scarce ammunition and protective equipment before
+leaving home. The survivors search an abandoned industrial warehouse.
+
+Map and art:
+Industrial buildings, storage crates, fences, corridors, equipment, loading
+areas and warehouse obstacles. Invent the layout entirely for tactical play.
+
+Objective:
+Recover useful ammunition, equipment and storage/carrying supplies, then
+leave with them.
+
+Design purpose:
+Introduce the Armored zombie. Its protective equipment should be visible
+and the armor mechanic should require a different tactical approach rather
+than simply having more HP. Establish the scarcity of firearms and ammunition.
+Use obstacles and alternate routes to make positioning relevant.
+The precise armor mechanics remain an open design question.
+
+
+MISSION 03 — THE SILENT CAMPUS
+Location: Aurora Institute of Technology.
+
+Story:
+A communications device is needed to verify transmissions and contact the
+home community later. The survivors search the abandoned engineering campus
+and temporarily restore electrical power to useful equipment.
+
+Map and art:
+University buildings, laboratories, desks, electronics, outdoor courtyards,
+overgrown walkways, antennas, cables and electrical equipment. Consider wet
+floor or pavement tiles, puddles and damaged utilities.
+
+Objective:
+Retrieve a portable radio/transmitter and the necessary electronics.
+Temporarily restore power or activate a laboratory communications system.
+
+Narrative clue:
+A transmission is received:
+"Northern arrivals should proceed through Republic Avenue. Follow the blue
+markings."
+
+Design purpose:
+Introduce the Screamer, whose noise buffs nearby zombies. Explore alarms,
+hearing and the possibility that activating machinery changes battlefield
+pressure. Introduce wet terrain if ready. The actual tactical effects of
+wet terrain, alarms and screaming remain subject to design and testing.
+
+Long-term narrative role:
+The communications equipment found here is used again in the final mission.
+The campus is therefore not just a supply stop; it establishes the mechanism
+that will let the survivors confirm the government's existence and contact
+their home.
+
+
+MISSION 04 — GROUNDED
+Location: Southern Aeronautics, an abandoned aerospace plant.
+
+Story:
+Before the long walk begins, the expedition searches the plant for tools,
+additional radio parts, containers, backpacks or other load-carrying equipment.
+
+Map and art:
+Large hangar, abandoned helicopter or aircraft remnants, metal structures,
+workbenches, storage shelves, industrial machinery and open spaces broken by
+large objects. Use the contrast between enormous machines and small survivors
+to establish the scale of the abandoned world.
+
+Objective:
+Retrieve equipment and extract with the supplies. Decide what is worth
+carrying; storage capacity could matter if an inventory system is ready.
+
+Design purpose:
+Introduce the Bloated zombie. While alive, it behaves like a Common; on death
+it bursts and spreads slime over its tile and adjacent tiles. Positioning
+around the moment of death is the key difference. Slime effects are not yet
+defined and must not be treated as settled.
+This is the final major preparation mission before departure from Santa Aurora.
+
+
+MISSION 05 — THE MOUNTAIN PASS
+Location: Serra das Brumas, on the mountain road toward Pedra Alta.
+
+Story:
+Finn and Ivy leave the familiar region and begin crossing the mountains.
+The old highway is partly damaged and narrow, with steep slopes below it.
+
+Map and art:
+A winding mountain road carved into the hillside, steep rock faces, green
+mountains, mist, vegetation growing over the pavement, damaged guardrails and
+a dramatic drop on one side. Use isometric elevation and height changes as a
+fundamental part of the level rather than decoration.
+
+Objective:
+Cross the dangerous section of road and reach the opposite exit. Killing
+every zombie is unnecessary.
+
+Design purpose:
+Introduce displacement and falling hazards. Explore pushing, shoving or
+kicking zombies off exposed edges; test bracing, safe positioning and whether
+humans may also be displaced or fall. Elevation, edge rules, fall outcomes
+and previews must be readable and deterministic. The cliff can create a
+valuable alternative to exhausting melee attacks.
+The exact fall and displacement mechanics remain provisional.
+
+
+MISSION 06 — THE BROKEN BRIDGE
+Location: a river crossing in Vale do Cedro, after the mountain descent.
+
+Story:
+The old route crosses a river, but the bridge is damaged and the weather is
+turning. The survivors need to get themselves and their supplies across.
+
+Map and art:
+River, damaged bridge, missing sections, wet pavement, exposed metal, rain,
+riverbank vegetation and obstacles that create narrow passages.
+
+Objective:
+Cross the river and reach the far side with the supplies.
+
+Design purpose:
+Develop wet terrain and its potentially different movement and combat
+properties. Make the bridge a tactical bottleneck and let the player consider
+positioning, exertion and the risk of falling. Terrain rules and fall effects
+remain to be defined, not assumed.
+
+Narrative clue:
+Discover the first physical blue route markings mentioned in the broadcast.
+Someone has been maintaining or marking a route toward the coastal city.
+
+
+MISSION 07 — THE SLEEPING GIANT
+Location: Porto Ferrugem, an industrial town in the Paraiba-inspired valley.
+
+Story:
+The expedition passes a large abandoned industrial area. There are signs of
+recent activity and a recent fire, unusual in a world that has been abandoned
+for decades. The survivors encounter people or traces of their passage.
+They learn that other groups have travelled toward Guanara, but some have
+not returned.
+
+Map and art:
+An old steelworks or heavy industrial site, industrial structures, pipes,
+rusted machinery, warehouses, smoke, soot and pockets of fire. The first
+campaign can use this setting without simulating a full industrial complex.
+
+Objective:
+Navigate the hazardous area and continue the journey. Salvage or assist other
+survivors if these objective types are available.
+
+Design purpose:
+Introduce the Burning zombie. Unlike the Bloated, it is dangerous while
+alive, damaging nearby units. Killing it ends the proximity effect and does
+not trigger a death explosion. Fire and smoke should make its state visually
+and mechanically legible. Its damage range, timing and affected units remain
+open.
+Use the recent fire as a narrative explanation for the presence of this
+zombie type.
+
+
+MISSION 08 — THE LONG DESCENT
+Location: Serra Vermelha, the descent from the highlands toward the coast.
+
+Story:
+The survivors traverse the long descent through what was once a major road
+corridor. The remains of vehicles abandoned during earlier evacuations make
+the route dangerous. By the end of this chapter, the distant lights of the
+capital may be visible, providing the first strong evidence that Guanara is
+not entirely dead.
+
+Map and art:
+Mountain highway, descending lanes, hairpin or sloping road sections,
+abandoned cars, trucks and evacuation vehicles, roadside barriers and a
+roadside shelter. Contrast highland greenery with a view of the coastal
+lowlands.
+
+Objective:
+Reach the shelter or a safe exit through the abandoned traffic.
+
+Design purpose:
+Introduce Dread (provisional name), a frightening zombie that debuffs humans.
+One candidate mechanic is Fear that temporarily removes counterattack access
+while the survivor can see the creature; breaking line of sight or killing
+it restores those reactions. Its exact effect, range, silhouette and name
+are still open. Explore how cover and line of sight can provide an answer
+to a fear-based threat rather than merely increasing damage.
+This encounter should also test accumulated fatigue and limited supplies
+after several days of travel.
+
+
+MISSION 09 — REPUBLIC AVENUE
+Location: main approach to Guanara, inspired by Avenida Brasil.
+
+Story:
+After the mountains and lowlands, Finn and Ivy enter the dense urban
+outskirts of the capital. The old signs and blue markings become confusing.
+The promised safe route is no longer intact. At a checkpoint or other
+surviving sign of an evacuation corridor, they find a clue pointing toward
+a relay station above the bay.
+
+Map and art:
+A wide multi-lane urban highway with a central divider, abandoned buses,
+cars and trucks, pedestrian overpasses, concrete road barriers, signs,
+buildings and vegetation reclaiming the roadway. Use long open lanes
+contrasted with narrow passages between vehicles; glimpses of hills and
+dense urban settlement in the distance.
+
+Objective:
+Reach the checkpoint and escape the compromised corridor toward the relay
+station. This is not necessarily an extermination mission.
+
+Design purpose:
+Combine previously introduced zombie types rather than introduce yet another
+enemy. Test positioning, routes, cover, height, resource scarcity and the
+relative value of fighting versus escaping. The pressure should come from
+the interaction of distinct threats, not merely bigger HP or damage numbers.
+Keep the initial version small enough to be playable on the tactical board.
+
+
+MISSION 10 — THE LAST BROADCAST
+Location: a radio relay station on high ground overlooking Guanara Bay.
+
+Story:
+The survivors finally discover what happened. The provisional government is
+real and a functioning community does exist in Guanara. However, the old
+approach through Republic Avenue has recently been lost. An automated
+broadcast continues to repeat outdated instructions while the authorities
+are unable to reach everyone approaching the city.
+
+The expedition's task is now to restore or repair communication, warn other
+travellers and establish direct contact with the government. The radio and
+electronics obtained at the university in mission 3 make this possible.
+
+Map and art:
+Radio tower, antennas, relay equipment, cables, a small control building,
+fences and multiple approach routes. The elevated site overlooks the bay,
+coastal city and distant inhabited lights. The view should be a visual and
+emotional reward for the entire journey.
+
+Objective:
+Protect the survivor operating the communications equipment while the
+broadcast is updated and contact is established. The other survivor must
+hold the area, manage stamina and prevent zombies from overrunning the
+station. Explore an interaction or transmission progress objective; exact
+turn requirements, enemy pressure and failure rules are not decided.
+
+Design purpose:
+A final defense/holdout objective that combines the systems taught throughout
+the campaign. The goal is successful communication, not necessarily
+eliminating every enemy.
+
+Proposed closing dialogue:
+
+    GUANARA COMMAND:
+    "Unknown station, this is Guanara Command. We hear you.
+    How many survivors are with you?"
+
+    FINN:
+    "Here? Two. Back home? Forty-three."
+
+    FINN (to the home community):
+    "Santa Aurora, this is Finn. We made it. They're real."
+
+    THE END
+
+The provisional government is neither a false promise nor a guaranteed
+solution to every future problem. The journey achieves a definite goal:
+the survivors have found a real community, restored an important line of
+communication and can guide their people toward a safer future. This is a
+complete ending for the prototype while leaving room for later stories.
+
+
+4. PROPOSED CAMPAIGN CALENDAR
+============================
+The travel calendar is a first-pass design experiment for persistent fatigue.
+Not every day requires a battle. Travel and rest between fixed encounters
+provide opportunities for recovery and simple camp activities.
+
+Day 01       Battle 01: The Last Harvest
+Day 02       Battle 02: The Arsenal
+Day 03       Battles 03 and 04: The Silent Campus and Grounded
+Days 04–05   Rest and final preparations
+Day 06       Battle 05: The Mountain Pass
+Days 07–09   Travel
+Day 10       Battle 06: The Broken Bridge
+Days 11–13   Travel
+Day 14       Battle 07: The Sleeping Giant
+Days 15–17   Travel
+Day 18       Battle 08: The Long Descent
+Days 19–20   Approach to Guanara
+Day 21       Battles 09 and 10: Republic Avenue and The Last Broadcast
+
+Putting two battles on day 3 and two on the final day is deliberate. This
+offers controlled opportunities to test daily wear persisting between
+battles, accumulated exhaustion reducing future stamina capacity, and the
+importance of rest. The quieter intervals should offer a contrast. Travel
+may itself incur fatigue and consume supplies, but its exact mechanics
+remain unresolved.
+
+Do not interpret the proposed calendar as a requirement to simulate every
+kilometer or hour. A simple node-based map, calendar and camp screen can
+represent the journey. No random encounters are needed for the prototype.
+
+
+5. GAMEPLAY FEATURE PROGRESSION
+===============================
+Proposed introduction order (subject to actual implementation readiness):
+
+01: Common zombies, basic combat, movement, immediate stamina.
+02: Armored zombies, scarce ammunition, equipment, obstacles.
+03: Screamer zombies, alarms, communications, wet terrain introduction.
+04: Bloated zombies, death slime, inventory/carrying choices.
+05: Terrain elevation, displacement, falling, exit objective.
+06: Wet terrain, rain, crossing and narrow passages.
+07: Burning zombies, proximity damage, fire and smoke.
+08: Dread zombies, human debuffs, line of sight, cumulative exhaustion.
+09: Combination encounters, urban obstacles, escape under pressure.
+10: Defense of an interacting survivor, communication and final resolution.
+
+See the main game design document for the core action economy, stamina,
+zombie archetypes, deterministic combat, art and audio systems. The campaign
+does not redefine those core systems. In particular, the planned zombie
+types must differ through mechanics, not only numerical statistics.
+The first campaign should not require every long-term feature to be ready.
+Simplify mission objectives if necessary and revisit them as systems mature.
+
+
+6. ART DIRECTION AND CONCEPT ART
+================================
+Visual identity:
+- A recognizably Brazilian-inspired landscape, without using the real city
+  names in the game: green rolling mountains, tropical and subtropical
+  vegetation, red earth, roadside vegetation, farm structures, Brazilian-
+  inspired urban architecture and concrete highways.
+- The environment has had about twenty-five years to be reclaimed by
+  nature. Buildings and machinery need not all be destroyed; many should
+  feel weathered, neglected and overgrown.
+- Contrast peaceful natural beauty with the danger and silence of
+  abandoned human infrastructure. The world should not be uniformly gray
+  or brown.
+- Continue the existing pixel-art style, with isometric grid, readable
+  height differences, clear movement surfaces and separately identifiable
+  characters and terrain features.
+- Preserve the established silhouette rule for common and special zombies.
+  Cosmetic decorations must not interfere with identifying enemy types.
+- Use the art, procedural rendering and animation direction documented in
+  zombie_tactics_design.txt.
+
+Initial concept-art triptych (from the campaign discussion):
+Panel 1 — The green mountain town: houses and overgrown streets in a valley,
+framed by lush hills; the setting near Santa Aurora and the early supply
+missions.
+Panel 2 — The mountain pass: survivors on a narrow road along a dramatic
+cliff, with a zombie falling from the roadway; a visual illustration of
+the proposed environmental displacement mechanic.
+Panel 3 — Republic Avenue and Guanara: a broad abandoned urban highway,
+vehicles, dense buildings and a view toward the coastal city and bay;
+an impression of the final approach.
+
+The triptych is a mood and composition reference, not finished production
+pixel art or a map layout. The tactical maps should be developed separately,
+with readable tiles and a scale suited to gameplay. This document records
+the concept; the image itself is not embedded in this text file.
+
+Potential environmental and audiovisual progression:
+- Farms: birds, wind, quiet countryside, ordinary zombie presence.
+- Industrial sites: metal, machinery, electrical ambience where appropriate.
+- Mountain pass: wind, mist, distant landscape, exposed heights.
+- River crossing: rain, flowing water, wet surfaces and thunder.
+- Industrial valley: smoke, fire and rust.
+- Descent and highway: abandoned vehicles, dense urban infrastructure.
+- Relay station: radio static, communication, distant city lights.
+
+These are future sound and visual directions. They complement the planned
+procedural audio, SuperCollider workflow, ambient recordings and effects
+systems in the main design document; they are not a requirement for the
+first playable version of each mission.
+
+
+7. OPEN DEVELOPMENT QUESTIONS
+=============================
+- Finalize the characters, their personalities and their home community.
+- Decide what the original radio broadcast says in full and how frequently
+  it is repeated.
+- Determine the precise fictional history of the provisional government
+  and why the old approach became unsafe.
+- Decide how much dialogue is needed between missions. Prefer short scenes
+  and environmental clues over lengthy exposition for the prototype.
+- Design each map individually: grid size, elevation, starting locations,
+  encounter composition, obstacles, objective conditions and extraction.
+- Determine which supplies are real inventory items and which are narrative
+  mission rewards. Balance carrying capacity, food, ammo, clothing and tools.
+- Specify wet terrain, slime, armor, scream buffs, burning proximity damage,
+  fear debuffs, displacement and falling mechanics.
+- Decide how travel, camp activities, sleep, injury recovery and the three
+  fatigue timescales interact across the twenty-one-day draft schedule.
+- Test the pacing of the two double-battle days.
+- Preserve deterministic tactical rules and the fixed encounter sequence.
+- Ensure the final objective works with two playable survivors and remains
+  readable on a landscape-oriented smartphone screen.
+- Develop production art, level-specific props and audio incrementally.
+- Revisit the campaign after playtesting rather than expanding its scope
+  prematurely.
+
+Real-world research leads for further visual reference:
+Helibras / Airbus, IMBEL, Balteau, UNIFEI, BR-459, Serra da Mantiqueira,
+Piquete, Lorena, Via Dutra, Vale do Paraiba, Serra das Araras, Avenida Brasil
+and Guanabara Bay. Use these as inspiration for geography, atmosphere and
+general types of scenery, not as a requirement for exact reproduction.
+
+END OF DOCUMENT
