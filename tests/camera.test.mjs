@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Field, zoomLevels, defaultZoomLevel, pinchStep } from '../src/rendering/field.js';
-import { Battle, tiles, size } from '../src/core/tactics.js';
+import { Battle, tiles, size, rows } from '../src/core/tactics.js';
 
 // Canvas drawing is irrelevant here; exercise the real projection and hit
 // testing with a lightweight stand-in for the browser's rendering context.
@@ -48,7 +48,7 @@ test('every corner can be moved into the usable center at every zoom level', () 
     for (let level = 0; level < zoomLevels.length; level++) {
       field.zoomLevel = level;
       field.reframe(battle);
-      for (const id of [0, size - 1, size * (size - 1), size * size - 1]) {
+      for (const id of [0, size - 1, size * (rows - 1), size * rows - 1]) {
         const position = field.positions[id];
         const x = field.land.width / 2 - position.x;
         const y = field.land.height / 2 - position.y + 12;
@@ -115,4 +115,62 @@ test('pinch zoom keeps the world point at the moving midpoint in all four levels
   field.zoomAt(field.zoomLevel, battle, point, { x: point.x + 20, y: point.y - 10 });
   assert.ok(Math.abs(field.screenPoint(id).x - point.x - 20) < 2);
   assert.ok(Math.abs(field.screenPoint(id).y - point.y + 10) < 2);
+});
+
+test('arrival shows distant walkers, two conversations and a flanking approach without spending turns', async () => {
+  const { Arrival } = await import('../src/rendering/arrival.js');
+  const { ambush, intro, party } = await import('../src/core/meadow-ridge.js');
+  const { field, battle } = camera(1280,720);
+  const opening = new Arrival();
+  const positions = field.positions;
+  const speakers = [];
+  for (let i=0; i<7; i++) {
+    if (opening.line) speakers.push(opening.line[0]);
+    if (i < 4) assert.equal(opening.pose(party.length,positions),null);
+    if (opening.beat === 'rush') {
+      for (const [index,zombie] of ambush.entries()) {
+        const pose = opening.pose(index+party.length,positions);
+        assert.equal(pose.y,positions[zombie.fromY*size+zombie.at[0]].y);
+      }
+    }
+    field.draw(battle,null,.01,null,opening);
+    opening.tick(opening.line ? intro.speech : intro[opening.beat]);
+  }
+  assert.deepEqual(speakers,[0,1,1,0]);
+  assert.equal(opening.beat,undefined);
+  assert.equal(battle.turn,1);
+  assert.equal(battle.moved,false);
+});
+
+test('standing pack tops select their own tile until pickup', async () => {
+  const { field, battle } = camera(1280,720);
+  const { packId, bonusPackId } = await import('../src/core/tactics.js');
+  for (const id of [packId, bonusPackId]) {
+    const p = field.screenPoint(id,24);
+    assert.equal(field.hit(p.x,p.y,[],battle),id);
+    battle.hasPack = battle.hasBonusPack = true;
+    assert.notEqual(field.hit(p.x,p.y,[],battle),id);
+    battle.hasPack = battle.hasBonusPack = false;
+  }
+});
+
+test('debris and butterflies use the map transform and bounds across pans and zooms', () => {
+  const {field,battle} = camera(1280,800);
+  const ctx = field.ctx;
+  let x = 0, y = 0, calls = 0;
+  const stack = [];
+  ctx.save = () => stack.push([x,y]);
+  ctx.restore = () => { [x,y] = stack.pop(); };
+  ctx.translate = (dx,dy) => { x += dx; y += dy; };
+  field.particles.draw = field.butterflies.draw = (_, width, height) => {
+    assert.deepEqual([x,y], [field.offsetX,field.offsetY]);
+    assert.deepEqual([width,height], [field.land.width,field.land.height]);
+    calls++;
+  };
+  field.draw(battle,null,0,null);
+  field.pan(130,-66);
+  field.draw(battle,null,0,null);
+  field.zoomAt(3,battle,{x:500,y:300});
+  field.draw(battle,null,0,null);
+  assert.equal(calls,6);
 });

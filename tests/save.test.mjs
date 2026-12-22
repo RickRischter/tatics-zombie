@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Battle, tiles } from '../src/core/tactics.js';
+import { canSave, createSave, restoreSave } from '../src/core/save.js';
+import { setupSaveMenu } from '../src/save-menu.js';
+
+const camera = { zoomLevel: 2, panX: -5.5, panY: 10 };
+
+test('reload a fresh survivor turn with casualties, camera and current rules', () => {
+  const battle = new Battle(3, () => 0);
+  battle.endTurn();
+  battle.active.hp = 60;
+  battle.active.facing = -1;
+  battle.active.power = 500;
+  battle.units[2].hp = 0;
+  battle.units[2].position = battle.position;
+  battle.beginTurn();
+  battle.select(battle.routes.keys().next().value);
+  const data = createSave(battle, camera);
+  assert.deepEqual(Object.keys(data.units[0]), ['name', 'position', 'hp']);
+  const restored = restoreSave(JSON.parse(JSON.stringify(data)), 4);
+  assert.deepEqual(createSave(restored.battle, restored.camera), data);
+  assert.equal(restored.battle.active.name, 'Ivy');
+  assert.equal(restored.battle.facing, 1);
+  assert.equal(restored.battle.active.power, 20);
+  assert.equal(restored.battle.target, null);
+  assert.deepEqual(restored.battle.routes, battle.routes);
+  assert.equal(restored.battle.upcoming(1), restored.battle.units[3]);
+});
+
+test('reject moves, attacks, enemy turns and finished battles', () => {
+  const battle = new Battle(1);
+  battle.select(battle.routes.keys().next().value);
+  battle.move();
+  assert.throws(() => createSave(battle, camera));
+  battle.undo();
+  assert.ok(canSave(battle));
+  battle.units[2].position = battle.routes.keys().next().value;
+  battle.cycleTarget(1);
+  battle.strike();
+  assert.throws(() => createSave(battle, camera));
+  battle.endTurn();
+  battle.endTurn();
+  assert.throws(() => createSave(battle, camera));
+  battle.endTurn();
+  battle.units[0].hp = battle.units[1].hp = 0;
+  assert.throws(() => createSave(battle, camera));
+});
+
+test('reject incompatible or invalid files', () => {
+  const data = createSave(new Battle(1), camera);
+  for (const change of [{ saveVersion: 9 }, { mapVersion: 1 }, { turn: -1 },
+    { active: data.units[2].name }, { camera: null }, { units: [] }]) {
+    assert.throws(() => restoreSave({ ...data, ...change }, 4));
+  }
+  for (const change of [{ hp: 0 }, { hp: 101 }, { position: tiles.find(t => t.object).id },
+    { position: 512 }, { position: data.units[1].position }, { name: 'Unknown' }]) {
+    const copy = structuredClone(data);
+    Object.assign(copy.units[0], change);
+    assert.throws(() => restoreSave(copy, 4));
+  }
+});
+
+test('menu reloads only when opted in and imports without replacing the slot', async () => {
+  const storage = new Map();
+  globalThis.localStorage = { getItem: key => storage.get(key), setItem: (k,v) => storage.set(k,v) };
+  let battle = new Battle(2), elements;
+  function reload() {
+    elements = {};
+    globalThis.document = {
+      getElementById: id => elements[id] ??= { replaceChildren() {} },
+      createElement: () => ({}),
+    };
+    const menu = setupSaveMenu({
+      getBattle: () => battle, field: camera, notice() {}, resetInput() {},
+      resume: state => { battle = state.battle; },
+    });
+    elements.options.showModal = () => { elements.options.open = true; };
+    elements.options.close = () => { elements.options.open = false; };
+    menu.autoLoad();
+    return menu;
+  }
+  reload();
+  battle.endTurn();
+  elements.menu.onclick();
+  assert.equal(elements['auto-load'].checked, false);
+  elements.save.onclick();
+  battle = null;
+  reload();
+  assert.equal(battle, null);
+  elements.menu.onclick();
+  elements['auto-load'].checked = true;
+  elements['auto-load'].onchange();
+  const menu = reload();
+  assert.equal(battle.active.name, 'Ivy');
+  elements.menu.onclick();
+  assert.equal(elements['auto-load'].checked, true);
+  const file = elements['save-file'];
+  file.files = [{ text: async () => 'bad file' }];
+  await file.onchange();
+  assert.equal(battle.active.name, 'Ivy');
+  file.files = [{ text: async () => JSON.stringify(createSave(new Battle(1), camera)) }];
+  await file.onchange();
+  assert.equal(battle.active.name, 'Finn');
+  battle.select(battle.routes.keys().next().value);
+  battle.move();
+  menu.handleKey({ key: 'F6', preventDefault() {} });
+  assert.equal(elements.save.disabled, true);
+  menu.handleKey({ key: 'F9', preventDefault() {} });
+  assert.equal(battle.active.name, 'Ivy');
+});
+
+test('Controls keeps Options open and blocks game shortcuts until returning', () => {
+  const elements = {};
+  globalThis.document = {
+      getElementById: id => elements[id] ??= { replaceChildren() {} },
+      createElement: () => ({}),
+    };
+  const menu = setupSaveMenu({ getBattle: () => null, resetInput() {} });
+  const list = { scrollTop: 50 };
+  const controls = elements['controls-dialog'];
+  controls.querySelector = () => list;
+  controls.showModal = () => { controls.open = true; };
+  controls.close = () => { controls.open = false; };
+  elements.options.open = true;
+  elements['show-controls'].onclick();
+  assert.ok(controls.open);
+  assert.equal(list.scrollTop, 0);
+  for (const key of ['F6', 'F9', 'Enter', 'Escape']) {
+    assert.equal(menu.handleKey({ key }), true);
+  }
+  elements['back-options'].onclick();
+  assert.equal(controls.open, false);
+  assert.equal(elements.options.open, true);
+});
+
+test('pack stays recovered when a new turn is saved and reopened', () => {
+  const battle = new Battle();
+  battle.hasPack = true;
+  battle.endTurn();
+  const data = createSave(battle, camera);
+  const restored = restoreSave(data, 4).battle;
+  assert.ok(restored.hasPack && restored.hadPack);
+  assert.equal(restored.active.name, 'Ivy');
+});
+
+test('the pasture pack is optional, reversible, and saved separately from the road pack', async () => {
+  const { bonusPackId, tileAt } = await import('../src/core/tactics.js');
+  const battle = new Battle();
+  battle.position = tileAt(15,11).id;
+  battle.beginTurn();
+  battle.select(bonusPackId);
+  battle.move();
+  assert.equal(battle.hasPack, false);
+  assert.equal(battle.hasBonusPack, true);
+  battle.undo();
+  assert.equal(battle.hasBonusPack, false);
+  battle.select(bonusPackId);
+  battle.move();
+  battle.endTurn();
+  const data = createSave(battle, camera);
+  const loaded = restoreSave(data, 4).battle;
+  assert.equal(loaded.hasBonusPack, true);
+  assert.equal(loaded.hasPack, false);
+  loaded.units[0].position = tileAt(31,7).id;
+  loaded.units[1].position = tileAt(31,8).id;
+  assert.equal(loaded.outcome, null);
+  delete data.hasBonusPack;
+  assert.equal(restoreSave(data, 4).battle.hasBonusPack, false);
+});

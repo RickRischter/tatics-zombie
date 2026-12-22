@@ -1,0 +1,7 @@
+{
+  "human": { "volume": 0.62, "pitchHz": 112, "drag": 0.06 },
+  "zombie": { "volume": 0.72, "pitchHz": 76, "drag": 0.48 },
+  "dirt": { "thump": 0.34, "texture": 0.22, "brightnessHz": 2600, "duration": 0.105 },
+  "grass": { "thump": 0.23, "texture": 0.18, "brightnessHz": 1550, "duration": 0.15 },
+  "tallGrass": { "thump": 0.18, "texture": 0.25, "brightnessHz": 3900, "duration": 0.24 }
+}

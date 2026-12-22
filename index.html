@@ -21,13 +21,21 @@
   </main>
   <main id="game" hidden>
     <canvas id="sky" aria-hidden="true"></canvas>
-    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a sixteen by sixteen battlefield" aria-describedby="controls"></canvas>
+    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a thirty-two by sixteen hillside road" aria-describedby="controls"></canvas>
     <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Tap a red target or press A to aim. Use left and right to switch targets. Tap the same target again, or press Strike or Enter to attack. Move and attack once each, in either order. Escape cancels. Space ends your turn. Drag the board at any zoom level. Pinch with two fingers or use the zoom button to switch between four zoom levels.</p>
+    <section id="arrival" hidden aria-label="Arrival at Meadow Ridge">
+      <button id="skip-intro">Skip <i data-icon="next"></i></button>
+      <button id="speech" class="panel" hidden aria-live="polite">
+        <canvas id="speaker" width="29" height="29" aria-hidden="true"></canvas>
+        <span><strong id="speaker-name"></strong><span id="line"></span></span>
+        <i data-icon="arrow"></i>
+      </button>
+    </section>
     <div id="targets"></div>
     <div id="damage" aria-hidden="true" hidden></div>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
-      <div class="map-name"><small id="wave-count">Field 01 · 5 Zombies</small><h2>Meadow Ridge</h2></div>
+      <div class="map-name"><small id="wave-count">Recover the pack</small><h2>Meadow Ridge</h2></div>
       <div class="turn panel" aria-live="polite"><i data-icon="sun"></i><span id="turn">Turn 01</span></div>
       <button id="zoom" class="square" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
     </header>
@@ -61,19 +69,123 @@
       </div>
     </div>
   </main>
+  <button id="menu" class="square" aria-label="Options" aria-haspopup="dialog" title="Options"><i data-icon="menu"></i></button>
+  <dialog id="options" aria-labelledby="options-title">
+    <div class="panel">
+      <div class="menu-heading">
+        <h2 id="options-title">Options</h2>
+        <button id="close-options" class="square" aria-label="Close options" autofocus><i data-icon="cancel"></i></button>
+      </div>
+      <div id="slot"></div>
+      <div class="menu-row">
+        <button id="save">Quick Save <kbd>F6</kbd></button>
+        <button id="load">Quick Load <kbd>F9</kbd></button>
+      </div>
+      <label><input type="checkbox" id="auto-load"> Auto-load on startup</label>
+      <select id="startup-slot" aria-label="Save to load on startup"><option>Quick Save</option></select>
+      <button id="show-games" aria-haspopup="dialog" aria-controls="games">Saved Games</button>
+      <button id="show-controls" aria-haspopup="dialog" aria-controls="controls-dialog">Controls</button>
+      <div id="save-status" role="status"></div>
+    </div>
+  </dialog>
+  <dialog id="games" aria-labelledby="games-title">
+    <div class="panel">
+      <div class="menu-heading">
+        <h2 id="games-title">Saved Games</h2>
+        <button id="back-games" autofocus><i data-icon="back"></i>Options</button>
+      </div>
+      <div class="library">
+        <div class="library-left">
+          <div class="library-actions">
+            <button id="new-save">+ New Save</button>
+            <button id="import-save">Import</button>
+            <input type="file" id="save-file" accept=".json,application/json" hidden>
+          </div>
+          <div id="games-list" role="group" aria-label="Saved turns"></div>
+        </div>
+        <div class="library-detail">
+          <strong id="game-map"></strong>
+          <div id="game-preview" hidden>
+            <canvas id="minimap" aria-label="Top-down view of saved positions"></canvas>
+            <div class="map-key"><span>♟ Human</span><span>● Zombie</span><span>■ Block</span></div>
+            <div id="game-turn"></div>
+            <div id="game-count"></div>
+          </div>
+          <div id="game-buttons">
+            <div class="library-actions">
+              <button id="load-game" class="action">Load</button>
+              <button id="overwrite-game">Overwrite</button>
+            </div>
+            <div class="library-actions">
+              <button id="rename-game">Rename</button>
+              <button id="export-save">Export</button>
+              <button id="delete-game">Delete</button>
+            </div>
+          </div>
+          <form id="game-editor" hidden>
+            <label for="game-name" id="game-prompt"></label>
+            <input id="game-name" maxlength="64" autocomplete="off" required>
+            <div class="library-actions">
+              <button type="button" id="cancel-game">Cancel</button>
+              <button type="submit" id="confirm-game" class="action"></button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div id="game-status" role="status"></div>
+    </div>
+  </dialog>
+  <dialog id="controls-dialog" aria-labelledby="controls-title">
+    <div class="panel">
+      <div class="menu-heading">
+        <h2 id="controls-title">Controls</h2>
+        <button id="back-options" autofocus><i data-icon="back"></i>Options</button>
+      </div>
+      <div class="control-list" tabindex="0" role="region" aria-label="Game controls">
+        <h3>Arrival</h3>
+        <dl>
+          <dt>Enter / Space</dt><dd>Advance the opening sequence or tap the dialogue.</dd>
+          <dt>Esc</dt><dd>Skip to the first turn.</dd>
+        </dl>
+        <h3>Mouse &amp; touch</h3>
+        <dl>
+          <dt>Move</dt><dd>Click or tap a blue tile twice, or select it and press Move.</dd>
+          <dt>Attack</dt><dd>Select a red target. Select it again or press Strike.</dd>
+          <dt>Camera</dt><dd>Drag to pan. Pinch or use the zoom button to change magnification.</dd>
+        </dl>
+        <h3>Keyboard</h3>
+        <dl>
+          <dt>Arrows</dt><dd>Choose a tile. While aiming, switch targets.</dd>
+          <dt>A</dt><dd>Aim at a nearby enemy or cycle targets.</dd>
+          <dt>Enter</dt><dd>Confirm a move or strike. With nothing selected, end the turn.</dd>
+          <dt>Space</dt><dd>End the turn. While aiming, cancel the attack preview instead.</dd>
+          <dt>Esc</dt><dd>Cancel a selection or undo a move before attacking. Otherwise, return to the title.</dd>
+        </dl>
+        <h3>Quick save</h3>
+        <dl>
+          <dt>F6</dt><dd>Save before moving or attacking on a survivor’s turn.</dd>
+          <dt>F9</dt><dd>Load the saved turn.</dd>
+          <dt>Shift + F6</dt><dd>Export the quick save as JSON.</dd>
+          <dt>Shift + F9</dt><dd>Import JSON without replacing the quick save.</dd>
+        </dl>
+      </div>
+    </div>
+  </dialog>
   <section id="result" hidden role="dialog" aria-modal="true" aria-labelledby="outcome" aria-describedby="summary">
     <div class="panel">
+      <small id="chapter">The Last Broadcast · 01</small>
       <h2 id="outcome"></h2>
       <p id="summary"></p>
+      <div id="mission-info"></div>
       <div class="wave-selector">
         <button id="less" aria-label="Decrease zombie count"><i data-icon="arrow"></i></button>
         <div class="wave-value">
           <span>Zombies</span>
-          <output id="zombie-count" aria-label="Zombie count">5</output>
+          <output id="zombie-count" aria-label="Zombie count">8</output>
         </div>
         <button id="more" aria-label="Increase zombie count"><i data-icon="arrow"></i></button>
       </div>
-      <button id="again" class="action"><i data-icon="play"></i><span id="start-label">Start Battle</span></button>
+      <button id="again" class="action"><i data-icon="play"></i><span id="start-label">Start Mission</span></button>
       <button id="exit">Back to title</button>
     </div>
   </section>

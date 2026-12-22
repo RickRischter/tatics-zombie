@@ -1,0 +1,9 @@
+{
+  "volume": 0.38,
+  "radiusPx": 520,
+  "delaySeconds": [3, 9],
+  "pitchHz": [68, 132],
+  "roughness": [0.18, 0.55],
+  "timeScale": [0.82, 1.28],
+  "resonance": [0.82, 1.18]
+}

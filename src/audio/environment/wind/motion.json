@@ -1,0 +1,17 @@
+{
+  "calmDb": -36,
+  "fullWindDb": -20,
+  "responseSeconds": 0.35,
+  "treeBendPx": 20,
+  "sparseTreeBendPx": 50,
+  "grassBendPx": 14,
+  "particleFadeSeconds": 1,
+  "butterflyCount": 2,
+  "butterflyLifeSeconds": [20, 40],
+  "butterflySpawnSeconds": [0.5, 1.5],
+  "butterflyWindPxPerSec": 620,
+  "particleCount": 20,
+  "particleThreshold": 0.55,
+  "particleStartPxPerSec": 75,
+  "particleSlope": 380
+}

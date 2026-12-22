@@ -141,7 +141,7 @@ The existing prototype direction uses a target portrait and numerical attack pre
 
 13. FUTURE EXPLORATION / TODO BACKLOG
 ====================================
-TODO 1 — Senses. Explore hearing, smell and vision for both survivors and enemies. Determine how perception affects detection, pursuit, stealth and information available to the player. Keep tactical resolution deterministic.
+TODO 1 — Senses. Explore hearing, smell and vision for both survivors and enemies. Determine how perception affects detection, pursuit, stealth and information available to the player. Keep tactical resolution deterministic. Consider distinct gameplay noise levels for footsteps on packed dirt, short grass and tall grass. Use the terrain crossed to calculate who can hear a moving unit, independently of playback volume and cosmetic sound variations.
 
 TODO 2 — Node-based world map. Use a Final Fantasy Tactics-style map of landmarks connected by routes. Travel only between these nodes, not through an open world. This is an explicit scope-control decision intended to prevent feature creep. Explore travel times, route choices and encounter locations.
 

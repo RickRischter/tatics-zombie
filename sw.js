@@ -1,15 +1,21 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v12';
+const current = prefix + 'v29';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
   './192.png', './512.png', './game.js', './bootstrap.js', './platforms/pwa/client.js',
   './src/art/humans/survivor.js',
   './src/art/index.js',
-  './src/art/objects/vegetation.js',
+  './src/art/objects/vegetation.js', './src/art/objects/tall-grass.js', './src/art/objects/tall-grass.json',
   './src/art/pixels.js',
   './src/art/zombies/common.js',
-  './src/audio/impact.js',
-  './src/core/tactics.js',
+  './src/core/wind.js', './src/rendering/wind.js', './src/audio/environment/wind/motion.json',
+  './src/audio/zombies/moans.js', './src/audio/zombies/moans.json', './src/rendering/butterflies.js',
+  './src/audio/footsteps/steps.js', './src/audio/footsteps/steps.json',
+  './src/audio/impact.js', './src/audio/environment/wind/wind.js', './src/audio/environment/wind/wind-processor.js', './src/audio/environment/wind/wind.json',
+  './src/core/tactics.js', './src/core/meadow-ridge.js',
+  './src/art/objects/ridge.js', './src/rendering/arrival.js',
+  './src/core/library.js', './src/rendering/minimap.js', './src/saved-games.js',
+  './src/core/save.js', './src/save-menu.js',
   './src/rendering/field.js',
   './src/rendering/opening.js',
   './src/rendering/valley.js',
@@ -46,6 +52,11 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(current);
     const cached = await cache.match(request, { ignoreSearch: true });
+    // Live preset tuning on localhost. Keep the installed preset for offline play.
+    if (request.cache === 'no-store' && request.url.endsWith('.json')) {
+      try { return await fetch(request); }
+      catch { if (cached) return cached; }
+    }
     return cached || fetch(request);
   })());
 });

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Battle, routesFrom, tiles, start, stride, inReach, tileAt, createSquad, survivors, safeRadius, maxZombieCount, clampZombieCount } from '../src/core/tactics.js';
+import { Battle, routesFrom, tiles, start, stride, inReach, tileAt, createSquad, survivors, safeRadius, maxZombieCount, clampZombieCount, initialZombieCount, packId } from '../src/core/tactics.js';
 
 const playable = tiles.filter(t => !t.object);
 
-// Preserve the original encounter for deterministic combat regression tests.
+// A compact five-enemy fixture near the new starting point.
 function originalBattle() {
-  const battle = new Battle();
-  const positions = [[11, 4], [3, 4], [13, 10], [7, 2], [11, 14]];
+  const battle = new Battle(5);
+  const positions = [[10, 7], [2, 5], [10, 8], [8, 6], [9, 9]];
   positions.forEach(([x,y], i) => battle.units[i + 2].position = tileAt(x,y).id);
   battle.beginTurn();
   return battle;
@@ -19,7 +19,7 @@ test('every unoccupied square is accessible across turns', () => {
   for (const tile of playable) assert.ok(tile.id === start || reachable.has(tile.id));
 });
 
-test('paths respect movement allowance, occupied tiles, elevation and grid edges', () => {
+test('paths respect movement allowance, occupied tiles and grid edges', () => {
   for (const origin of playable) {
     const routes = routesFrom(origin.id);
     assert.ok(routes.size > 0);
@@ -32,7 +32,6 @@ test('paths respect movement allowance, occupied tiles, elevation and grid edges
 
         assert.ok(!tile.object);
         assert.equal(Math.abs(last.x - tile.x) + Math.abs(last.y - tile.y), 1);
-        assert.ok(Math.abs(last.height - tile.height) <= 1);
         last = tile;
       }
       assert.equal(last.id, destination);
@@ -75,10 +74,11 @@ test('pursuit alone respects occupancy and does not apply attack damage', () => 
     assert.ok(!tiles[battle.position].object);
     if (battle.active.enemy) {
       const steps = battle.pursue();
-      if (i < 7) assert.equal(steps.length, 3);
+      if (i < 7) assert.ok(steps.length >= 2);
       if (steps) {
         assert.ok(steps.length <= 3);
-        for (const id of steps.slice(1)) assert.ok(!occupied.has(id));
+        assert.ok(!occupied.has(steps.at(-1)));
+        for (const id of steps.slice(1)) assert.ok(!battle.units.slice(0,2).some(u => u.position === id));
       }
     }
     battle.endTurn();
@@ -89,28 +89,21 @@ test('pursuit alone respects occupancy and does not apply attack damage', () => 
 function encounter() {
   const battle = originalBattle();
   const [, , ana, bob, , dana] = battle.units;
-  ana.position = tileAt(3, 11).id;
-  bob.position = tileAt(4, 10).id;
+  ana.position = tileAt(3, 7).id;
+  bob.position = tileAt(4, 6).id;
   bob.hp = 20;
-  dana.position = tileAt(5, 11).id;
+  dana.position = tileAt(5, 7).id;
   battle.beginTurn();
   return { battle, ana, bob, dana };
 }
 
-test('melee requires a shared edge and at most one level of elevation', () => {
-  assert.equal(inReach(start, start), false);
-  assert.equal(inReach(start, tileAt(5, 12).id), false);
-  assert.equal(inReach(start, tileAt(4, 9).id), false);
-  assert.equal(inReach(start, tileAt(4, 12).id), true);
-  const high = tileAt(4, 12);
-  const original = high.height;
-  try {
-    high.height = tiles[start].height + 2;
-    assert.equal(inReach(start, high.id), false);
-    assert.equal(inReach(high.id, start), false);
-  } finally {
-    high.height = original;
-  }
+test('movement and melee ignore the four-level road cut', () => {
+  const high = tileAt(4,5), low = tileAt(4,6);
+  assert.equal(high.height-low.height,4);
+  assert.equal(inReach(high.id,low.id),true);
+  assert.ok(routesFrom(low.id,1).has(high.id));
+  assert.equal(inReach(start,start),false);
+  assert.equal(inReach(start,tileAt(5,8).id),false);
 });
 
 test('preview and target cycling are reversible and never damage a unit', () => {
@@ -133,8 +126,8 @@ test('preview and target cycling are reversible and never damage a unit', () => 
 
 test('allies, distant enemies and defeated units cannot be attacked', () => {
   const b = originalBattle();
-  b.units[1].position = tileAt(3, 11).id;
-  b.units[2].position = tileAt(5, 11).id;
+  b.units[1].position = tileAt(3, 7).id;
+  b.units[2].position = tileAt(5, 7).id;
   b.units[2].hp = 0;
   b.beginTurn();
   for (const u of b.units) {
@@ -173,8 +166,8 @@ test('strike then move through the opened tile, without a second action or undo'
 test('move then strike, with cancellation and undo only before committing damage', () => {
   const b = originalBattle();
   const ana = b.units[2];
-  ana.position = tileAt(4, 9).id;
-  const destination = tileAt(4, 10).id;
+  ana.position = tileAt(4, 5).id;
+  const destination = tileAt(4, 6).id;
   b.beginTurn();
   assert.equal(b.targets.length, 0);
   for (const undo of [true, false]) {
@@ -200,8 +193,8 @@ test('a zombie can move two squares, attack and skip a fallen survivor in turn o
   const b = originalBattle();
   const [finn, ivy, ana, bob] = b.units;
   finn.hp = 10;
-  ana.position = tileAt(7, 11).id;
-  ivy.position = tileAt(9, 13).id;
+  ana.position = tileAt(7, 7).id;
+  ivy.position = tileAt(13, 13).id;
   b.endTurn();
   b.endTurn();
   assert.equal(b.active, ana);
@@ -219,9 +212,9 @@ test('a zombie can move two squares, attack and skip a fallen survivor in turn o
 });
 
 for (const fight of [false, true]) {
-  test(fight ? 'survivors can clear the map' : 'the last survivor falling ends the game', () => {
+  test(fight ? 'clearing the map alone is not victory' : 'the last survivor falling ends the game', () => {
     const b = originalBattle();
-    while (!b.outcome && b.turn < 100) {
+    while (!b.outcome && b.living.some(u => u.enemy) && b.turn < 150) {
       assert.ok(b.active.hp > 0);
       if (b.active.enemy) b.pursue();
       if ((b.active.enemy || fight) && b.targets.length) {
@@ -232,7 +225,12 @@ for (const fight of [false, true]) {
       }
       b.endTurn();
     }
-    assert.equal(b.outcome, fight ? 'Victory' : 'Defeat');
+    if (fight) {
+      assert.ok(!b.living.some(u => u.enemy));
+      assert.equal(b.outcome, null);
+      return;
+    }
+    assert.equal(b.outcome, 'Defeat');
     const lastTurn = b.turn;
     b.endTurn();
     assert.equal(b.turn, lastTurn);
@@ -241,7 +239,7 @@ for (const fight of [false, true]) {
   });
 }
 
-test('random spawns exclude both radius-four disks, occupied tiles and obstacles', () => {
+test('extra random spawns exclude both radius-four disks, occupied tiles and obstacles', () => {
   for (const count of [1, 3, 5, 10, 15, 50, maxZombieCount, maxZombieCount + 5]) {
     for (let i = 0; i < 20; i++) {
       const units = createSquad(count);
@@ -253,6 +251,7 @@ test('random spawns exclude both radius-four disks, occupied tiles and obstacles
         const tile = tiles[zombie.position];
         assert.ok(!tile.object);
         assert.equal(zombie.hp, 40);
+        if (units.indexOf(zombie) < initialZombieCount + 2) continue;
         for (const survivor of survivors) {
           const origin = tiles[survivor.position];
           assert.ok((tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2);
@@ -278,7 +277,7 @@ test('a different random sequence changes positions and a replay restores all un
   assert.equal(new Battle(replay.zombieCount - 2).zombieCount, 13);
   assert.equal(clampZombieCount(-1), 1);
   assert.equal(clampZombieCount(maxZombieCount + 5), maxZombieCount);
-  assert.equal(new Battle().zombieCount, 5);
+  assert.equal(new Battle().zombieCount, 8);
 });
 
 test('a player with movement remaining can keep playing even without an attack target', () => {
@@ -295,9 +294,9 @@ test('a player with movement remaining can keep playing even without an attack t
 test('moving next to a zombie keeps the attack available', () => {
   const b = originalBattle();
   const ana = b.units[2];
-  ana.position = tileAt(4, 9).id;
+  ana.position = tileAt(4, 5).id;
   b.beginTurn();
-  b.select(tileAt(4, 10).id);
+  b.select(tileAt(4, 6).id);
   b.move();
   assert.equal(b.actionsComplete, false);
   b.select(ana.position);
@@ -320,9 +319,59 @@ test('a fully blocked survivor can end automatically, but an adjacent attack kee
   b.routes.clear();
   assert.equal(b.actionsComplete, true);
   const ana = b.units[2];
-  ana.position = tileAt(4, 10).id;
+  ana.position = tileAt(4, 6).id;
   assert.equal(b.actionsComplete, false);
   b.select(ana.position);
   b.strike();
   assert.equal(b.actionsComplete, true);
+});
+
+test('walkers detect the closest survivor inside a Euclidean radius of eight', () => {
+  const b = new Battle(1);
+  b.units[2].position = tileAt(12, 9).id;
+  b.endTurn();
+  b.endTurn();
+  assert.equal(b.prey, undefined);
+  assert.equal(b.pursue(), undefined);
+  b.position = tileAt(12, 8).id;
+  b.beginTurn();
+  assert.equal(b.prey.name, 'Ivy');
+  assert.equal(b.pursue().at(-1), tileAt(10,8).id);
+});
+
+test('pack pickup can be undone and victory needs all remaining survivors on exits', () => {
+  const b = new Battle();
+  b.endTurn();
+  b.select(packId);
+  b.move();
+  assert.equal(b.hasPack, true);
+  b.undo();
+  assert.equal(b.hasPack, false);
+  b.units[0].position = tileAt(31,7).id;
+  b.position = tileAt(31,8).id;
+  assert.equal(b.outcome, null);
+  b.position = tileAt(30,8).id;
+  b.hasPack = true;
+  assert.equal(b.outcome, null);
+  b.beginTurn();
+  b.select(tileAt(31,8).id);
+  b.move();
+  assert.equal(b.outcome, 'Victory');
+});
+
+test('both sides can cross allies but cannot stop on them or cross opponents', () => {
+  const b = new Battle(2);
+  const [a, friend, z, other] = b.units;
+  const at = x => tileAt(x, 8).id;
+  a.position = at(4);
+  friend.position = at(5);
+  z.position = at(8);
+  other.position = at(7);
+  b.beginTurn();
+  assert.deepEqual(b.routes.get(at(6)), [at(5), at(6)]);
+  assert.ok(!b.routes.has(at(5)) && !b.routes.has(at(7)));
+  b.endTurn();
+  b.endTurn();
+  assert.ok(!b.routes.has(at(7)) && !b.routes.has(at(5)));
+  assert.deepEqual(b.pursue(), [at(8), at(7), at(6)]);
 });

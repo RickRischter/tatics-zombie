@@ -1,52 +1,39 @@
-// Coordinates increase along the two downward diagonals of the screen.
-const ridges = [
-  [3, 3, 2, 1, 1, 2, 3, 3],
-  [3, 2, 1, 1, 1, 2, 2, 3],
-  [2, 1, 1, 0, 0, 1, 1, 2],
-  [1, 1, 0, 0, 0, 0, 1, 1],
-  [1, 1, 0, 0, 0, 0, 0, 1],
-  [1, 0, 0, 0, 0, 1, 1, 1],
-  [1, 1, 1, 0, 0, 1, 2, 2],
-  [1, 1, 1, 1, 1, 1, 2, 2],
-];
-export const size = 16;
-export const heights = Array.from({ length: size }, (_, y) =>
-  Array.from({ length: size }, (_, x) => ridges[y >> 1][x >> 1]));
-export const stride = 4;
-export const start = 11 * size + 4;
-export const initialZombieCount = 5;
+import { width, rows, elevations, road, pack, bonusPack, exitX, obstacles, party, ambush, ahead,
+  walker, detectionRadius, idAt } from './meadow-ridge.js';
+
+export { width as size, rows };
+export const stride = party[0].speed;
+export const start = idAt(party[0].at);
+export const packId = idAt(pack);
+export const bonusPackId = idAt(bonusPack);
+const deployment = [...ambush.map(z => z.at), ...ahead].map(idAt);
+export const initialZombieCount = deployment.length;
 export const safeRadius = 4;
 const zombieNames = ['Ana', 'Bob', 'Carl', 'Dana', 'Eli', 'Faye', 'Gus', 'Hana',
   'Ian', 'Jade', 'Kai', 'Lena', 'Max', 'Nora', 'Otis', 'Pia', 'Quinn', 'Rex',
   'Sara', 'Theo', 'Uma', 'Vera', 'Wes', 'Xena', 'Yuri', 'Zoe'];
-export const survivors = [
-  { name: 'Finn', speed: 4, position: start, hp: 100, power: 20, facing: 1 },
-  { name: 'Ivy', speed: 5, position: 12 * size + 7, hp: 100, power: 20, facing: 1 },
-];
+export const survivors = party.map(({at, ...stats}) => ({ ...stats, position: idAt(at), facing: 1 }));
 
 const objects = new Map();
-function place(type, points) {
-  for (const [x,y] of points) objects.set(y * size + x, type);
+for (const [type, points] of Object.entries(obstacles)) {
+  for (const point of points) objects.set(idAt(point), type);
 }
-place('tree', [[0,0],[3,0],[1,2],[0,6],[2,5],[6,1],[11,0],[14,1],[15,3],
-  [1,10],[0,14],[3,15],[8,5],[14,9],[12,13],[15,12],[10,15],[5,6]]);
-place('rock', [[4,2],[2,3],[9,2],[13,5],[4,8],[2,12],[6,10],[10,7],[11,10],
-  [8,14],[14,14],[15,7],[7,4],[5,14],[1,8],[9,11]]);
-
-export const tiles = heights.flatMap((row, y) => row.map((height, x) => {
-  const id = y * size + x;
-  return { id, x, y, height, object: objects.get(id) };
-}));
+export const tiles = Array.from({ length: width * rows }, (_, id) => {
+  const x = id % width, y = Math.floor(id / width);
+  const dirt = y >= road[0] && y <= road[1];
+  return { id, x, y, height: elevations[y], object: objects.get(id), dirt,
+    tall: y < road[0], exit: dirt && x === exitX };
+});
 
 export function tileAt(x, y) {
-  if (x < 0 || y < 0 || x >= size || y >= size) return undefined;
-  return tiles[y * size + x];
+  if (x < 0 || y < 0 || x >= width || y >= rows) return undefined;
+  return tiles[y * width + x];
 }
 
 // A legal approach square is also a legal melee square.
 export function inReach(from, to) {
   const a = tiles[from], b = tiles[to];
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1 && Math.abs(a.height - b.height) <= 1;
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 }
 
 // Breadth-first search gives a shortest legal route to each destination.
@@ -56,12 +43,11 @@ export function routesFrom(origin, limit = stride, occupied = new Set()) {
   const queue = [origin];
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
-    const { x, y, height } = tiles[current];
+    const { x, y } = tiles[current];
     const path = routes.get(current);
     if (path.length >= limit) continue;
     for (const next of [tileAt(x + 1, y), tileAt(x, y - 1), tileAt(x - 1, y), tileAt(x, y + 1)]) {
       if (!next || next.object || occupied.has(next.id) || routes.has(next.id)) continue;
-      if (Math.abs(next.height - height) > 1) continue;
       routes.set(next.id, [...path, next.id]);
       queue.push(next.id);
     }
@@ -70,12 +56,16 @@ export function routesFrom(origin, limit = stride, occupied = new Set()) {
   return routes;
 }
 
-// Sample distinct, unobstructed tiles outside both Euclidean safe disks.
-const spawnTiles = tiles.filter(tile => !tile.object && survivors.every(unit => {
+// Extra enemies requested on the briefing screen use random empty tiles.
+const reserved = new Set([...deployment, packId]);
+for (const {at: [x,y], fromY} of ambush) {
+  for (let i = Math.min(y,fromY); i <= Math.max(y,fromY); i++) reserved.add(idAt([x,i]));
+}
+const spawnTiles = tiles.filter(tile => !reserved.has(tile.id) && !tile.exit && !tile.object && survivors.every(unit => {
   const origin = tiles[unit.position];
   return (tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2;
 }));
-export const maxZombieCount = spawnTiles.length;
+export const maxZombieCount = deployment.length + spawnTiles.length;
 
 export function clampZombieCount(count) {
   return Math.max(1, Math.min(maxZombieCount,
@@ -83,14 +73,15 @@ export function clampZombieCount(count) {
 }
 
 export function createSquad(count = initialZombieCount, random = Math.random) {
-  const available = [...spawnTiles];
+  // Preserve the old maximum for saves, using the optional pack tile only at capacity.
+  const available = spawnTiles.filter(tile => tile.id !== bonusPackId);
+  if (clampZombieCount(count) === maxZombieCount) available.push(tiles[bonusPackId]);
   const zombies = [];
   for (let i = 0; i < clampZombieCount(count); i++) {
-    const index = i + Math.floor(random() * (available.length - i));
-    [available[i], available[index]] = [available[index], available[i]];
+    const position = deployment[i] ?? available.splice(Math.floor(random() * available.length), 1)[0].id;
     zombies.push({
       name: 'Zombie ' + (zombieNames[i] ?? String(i + 1)),
-      position: available[i].id, enemy: true, speed: 2, facing: -1, hp: 40, power: 10,
+      position, enemy: true, facing: -1, ...walker,
     });
   }
   return [...survivors, ...zombies].map(unit => ({ enemy: false, ...unit, maxHp: unit.hp }));
@@ -99,6 +90,8 @@ export function createSquad(count = initialZombieCount, random = Math.random) {
 export class Battle {
   constructor(count = initialZombieCount, random = Math.random) {
     this.turn = 1;
+    this.hasPack = false;
+    this.hasBonusPack = false;
     this.units = createSquad(count, random);
     this.zombieCount = this.units.length - survivors.length;
     this.active = this.units[0];
@@ -112,8 +105,9 @@ export class Battle {
     return order[(order.indexOf(this.active) + offset) % order.length];
   }
   get outcome() {
-    if (!this.units.some(u => u.enemy && u.hp > 0)) return 'Victory';
-    if (!this.units.some(u => !u.enemy && u.hp > 0)) return 'Defeat';
+    const alive = this.living.filter(u => !u.enemy);
+    if (!alive.length) return 'Defeat';
+    if (this.hasPack && alive.every(u => tiles[u.position].exit)) return 'Victory';
     return null;
   }
   get position() { return this.active.position; }
@@ -122,7 +116,10 @@ export class Battle {
   set facing(value) { this.active.facing = value; }
 
   beginTurn() {
+    this.plannedEnemy = null;
     this.origin = this.position;
+    this.hadPack = this.hasPack;
+    this.hadBonusPack = this.hasBonusPack;
     this.initialFacing = this.facing;
     this.target = null;
     this.moved = false;
@@ -131,8 +128,11 @@ export class Battle {
   }
 
   updateRoutes() {
-    const blocked = new Set(this.living.map(unit => unit.position));
+    if (this.active.enemy && !this.prey) { this.routes = new Map(); return; }
+    const blocked = new Set(this.living.filter(u => u.enemy !== this.active.enemy).map(u => u.position));
     this.routes = routesFrom(this.position, this.active.enemy ? tiles.length : this.active.speed, blocked);
+    // Allies are legal intermediate steps, never destinations.
+    for (const unit of this.living) this.routes.delete(unit.position);
   }
 
   get targets() {
@@ -146,7 +146,21 @@ export class Battle {
     });
   }
 
+  planStrike(enemy) {
+    if (!enemy?.enemy || !enemy.hp || this.active.enemy || this.attacked || this.moved ||
+        this.outcome || inReach(this.position, enemy.position)) return false;
+    // Routes are ordered by increasing distance and exclude occupied endpoints.
+    for (const id of this.routes.keys()) {
+      if (!inReach(id, enemy.position)) continue;
+      this.select(id);
+      this.plannedEnemy = enemy;
+      return true;
+    }
+    return false;
+  }
+
   select(id) {
+    this.plannedEnemy = null;
     const move = !this.moved && this.routes.has(id);
     const attack = this.targets.some(u => u.position === id);
     this.target = !this.outcome && (move || attack) ? id : null;
@@ -190,10 +204,15 @@ export class Battle {
     const path = this.path;
     if (!path || this.moved) return;
     const steps = [this.position, ...path];
+    if (!this.active.enemy) {
+      if (path.includes(packId)) this.hasPack = true;
+      if (path.includes(bonusPackId)) this.hasBonusPack = true;
+    }
     this.position = this.target;
     const last = tiles[this.position], previous = tiles[steps.at(-2)];
     this.facing = Math.sign(last.x - previous.x - last.y + previous.y);
     this.target = null;
+    this.plannedEnemy = null;
     this.moved = true;
     return steps;
   }
@@ -208,20 +227,38 @@ export class Battle {
   undo() {
     if (!this.canUndo) return;
     this.position = this.origin;
+    this.hasPack = this.hadPack;
+    this.hasBonusPack = this.hadBonusPack;
     this.facing = this.initialFacing;
     this.beginTurn();
   }
 
+  get prey() {
+    const origin = tiles[this.position];
+    let closest, best = detectionRadius ** 2;
+    for (const unit of this.living) {
+      if (unit.enemy) continue;
+      const point = tiles[unit.position];
+      const distance = (origin.x - point.x) ** 2 + (origin.y - point.y) ** 2;
+      if (distance <= best && (!closest || distance < best)) {
+        closest = unit;
+        best = distance;
+      }
+    }
+    return closest;
+  }
+
   pursue() {
     if (!this.active.enemy || this.moved || this.attacked) return;
-    const humans = this.living.filter(u => !u.enemy);
-    const adjacent = id => humans.some(h => inReach(id, h.position));
-    if (adjacent(this.position)) return;
-    // Breadth-first insertion order finds the closest reachable approach square.
+    const prey = this.prey;
+    if (!prey || inReach(this.position, prey.position)) return;
     for (const [id, path] of this.routes) {
-      if (!adjacent(id)) continue;
-      this.select(path[Math.min(path.length, this.active.speed) - 1]);
-      return this.move();
+      if (!inReach(id, prey.position)) continue;
+      for (let i = Math.min(path.length, this.active.speed) - 1; i >= 0; i--) {
+        if (!this.routes.has(path[i])) continue;
+        this.select(path[i]);
+        return this.move();
+      }
     }
   }
 

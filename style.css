@@ -298,3 +298,167 @@ h3 { margin-bottom:7px; color:var(--cream) }
 #rotate-notice p { margin:0; font-size:14px; line-height:1.5 }
 .rotate-symbol { font:normal 64px/1 Arial,sans-serif; color:var(--lime) }
 #rotate { font-size:16px; width:100%; padding:0 8px 3px }
+
+#menu {
+  position:fixed; top:max(var(--pad),env(safe-area-inset-top));
+  right:max(var(--pad),env(safe-area-inset-right)); z-index:10;
+}
+header { padding-right:calc(var(--button) + clamp(8px,1.4vw,18px)) }
+@media (max-width:450px) {
+  .map-name { visibility:hidden; width:0; white-space:nowrap }
+  h1 { padding:0 58px }
+}
+#options, #controls-dialog, #games {
+  border:0; padding:0; background:transparent; color:var(--cream);
+  width:min(396px, 94vw); max-height:96dvh; text-align:center;
+}
+#options::backdrop, #controls-dialog::backdrop, #games::backdrop { background:#0e0c22af }
+#options .panel, #controls-dialog .panel { width:100%; padding:16px 20px; flex-direction:column; gap:12px }
+.menu-heading, .menu-row { display:flex; align-items:center; gap:10px; width:100% }
+.menu-heading { justify-content:space-between; color:var(--lime) }
+#close-options { width:40px; height:40px; color:var(--cream) }
+#close-options i { font-size:16px }
+.menu-row button { flex:1; gap:6px; height:46px; background:#35294f; font-size:15px }
+#options button:disabled, #games button:disabled { opacity:.5 }
+#options kbd { font:inherit; color:var(--lime); font-size:12px }
+#options label { display:flex; align-items:center; cursor:pointer; gap:8px; font-size:14px; min-height:32px }
+#auto-load { accent-color:var(--lime); width:20px; height:20px; flex:none }
+#slot { font-size:14px; color:var(--lime) }
+#save-status { font-size:13px; color:var(--gold); min-height:2.4em; line-height:1.2 }
+#show-controls, #show-games { width:100%; height:40px; color:var(--lime) }
+#controls-dialog { width:min(530px, 94vw); text-align:left }
+#controls-dialog .panel { max-height:92dvh; background:var(--ink) }
+#back-options, #back-games { height:40px; padding:0 14px; color:var(--cream); font-size:14px }
+.control-list {
+  width:100%; overflow-y:auto; overscroll-behavior:contain; padding-right:8px;
+  font-size:14px; line-height:1.4; scrollbar-color:#796591 var(--ink);
+}
+.control-list h3 { font-size:17px; color:var(--gold); margin:0 0 8px }
+.control-list dl {
+  display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; margin:0 0 18px;
+}
+.control-list dl:last-child { margin-bottom:0 }
+.control-list dt { color:var(--lime); min-width:10ch }
+.control-list dd { margin:0 }
+@media (max-height:420px) {
+  #options .panel, #controls-dialog .panel { padding:8px 14px; gap:6px }
+  .menu-row button { height:40px }
+}
+
+#startup-slot, #game-name {
+  width:100%; min-width:0; padding:8px; font:inherit; font-size:14px;
+  background:var(--ink); color:var(--cream); border:2px solid #66587d; border-radius:4px;
+}
+#startup-slot { cursor:pointer }
+#options .menu-row button { font-size:clamp(12px,3.4vw,15px) }
+#options .panel { gap:9px }
+#games { width:min(810px,96vw); text-align:left }
+#games .panel {
+  display:flex; flex-direction:column; gap:10px; width:100%; height:min(628px,94dvh);
+  padding:16px 20px; background:#191831;
+}
+.library {
+  display:grid; width:100%; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap:16px; flex:1; min-height:0; font-size:14px;
+}
+.library-left, .library-detail { display:flex; flex-direction:column; gap:8px; min-height:0 }
+.library-actions { display:flex; gap:6px; min-width:0 }
+.library-actions button { flex:1; height:42px; background:#35294f; font:inherit; padding:0 3px 3px }
+.library-actions .action, #new-save { background:var(--lime); color:var(--ink); box-shadow:inset 0 -5px #6caa46 }
+#delete-game, #confirm-game.danger { color:var(--coral) }
+#confirm-game.danger { background:#43243b; box-shadow:inset 0 -4px #29192e }
+#games-list, .library-detail {
+  overflow:auto; overscroll-behavior:contain; scrollbar-color:#796591 var(--ink);
+  background:var(--ink); padding:8px; border:1px solid #493f64;
+}
+#games-list { flex:1 }
+#games-list button {
+  width:100%; align-items:stretch; text-align:left; flex-direction:column; padding:10px 12px;
+  height:auto; gap:6px; margin-bottom:5px; background:#272340;
+}
+#games-list button[aria-pressed=true] { background:#463760; box-shadow:inset 4px 0 var(--lime); color:var(--lime) }
+#games-list button:focus-visible { outline-offset:-4px; outline:2px solid var(--cream) }
+#games-list span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#games-list small { color:#ccc4dc; font-size:12px }
+.library-detail { text-align:center; padding:12px; justify-content:safe center }
+#game-map { color:var(--lime); font:normal 20px Ridge,monospace; text-transform:uppercase }
+#minimap { width:min(100%, 256px, 40dvh); height:auto; margin:0 auto 6px }
+.map-key { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 12px; font-size:12px; color:#bfbad2 }
+.map-key span:first-child { color:var(--lime) }
+.map-key span:nth-child(2) { color:var(--coral) }
+#game-turn { margin:8px 0 4px; color:var(--gold) }
+#game-count { font-size:13px }
+#game-buttons, #game-editor { display:grid; gap:6px; margin-top:4px }
+#game-prompt { overflow-wrap:anywhere; line-height:1.4 }
+#game-status { text-align:center; color:var(--gold); font-size:13px; min-height:1.2em }
+@media (max-height:520px), (max-width:680px) {
+  #games .panel { padding:8px 12px; gap:6px }
+  .library { gap:6px; font-size:12px }
+  #games-list, .library-detail { padding:5px }
+  .library-actions button { height:36px }
+  #game-map { font-size:16px }
+  #game-status, #game-count, #games-list small { font-size:11px }
+  .map-key { font-size:10px }
+}
+@media (max-height:460px) and (min-width:590px) {
+  .library { grid-template-columns:minmax(0, 34fr) minmax(0, 66fr) }
+  .library-detail { display:grid; grid-template-columns:44% minmax(0,1fr); align-content:safe center; gap:4px 8px }
+  #game-preview { display:contents }
+  #minimap { grid-area:1 / 1 / 6 / 2; width:min(100%, 49dvh); align-self:center; margin:auto }
+  #game-map, #game-turn, #game-count, #game-buttons, #game-editor { grid-column:2 }
+  .map-key { grid-column:1; grid-row:6; gap:3px 6px }
+  #game-turn { margin:0 }
+  #game-buttons .library-actions { gap:3px }
+}
+@media (max-width:589px) {
+  .library { grid-template-columns:1fr; grid-template-rows:minmax(120px, 30%) minmax(0, 1fr) }
+  #minimap { width:min(100%, 27dvh) }
+}
+@media (max-height:420px) {
+  #options .panel { gap:4px }
+  #show-games, #show-controls, #startup-slot { height:36px }
+}
+
+/* Meadow Ridge */
+#chapter, #speaker-name {
+  color:var(--gold); text-transform:uppercase; letter-spacing:.12em;
+  font-size:12px; line-height:1.3;
+}
+#result { overflow:auto; align-items:safe center }
+#result .panel { width:min(440px,100%); background:#191831fa }
+#result #summary { line-height:1.4; margin:0; color:#ded7eb }
+#mission-info {
+  display:grid; width:100%; grid-template-columns:max-content 1fr; gap:9px 14px;
+  font-size:14px; line-height:1.4; background:var(--ink); border:1px solid #504269;
+  padding:14px; text-align:left;
+}
+#mission-info strong { color:var(--gold) }
+#mission-info.stats-view span { text-align:right }
+#game.cinematic :is(header,#hud,#order,#targets) { display:none }
+#arrival { position:absolute; inset:0; pointer-events:none; z-index:5 }
+#skip-intro {
+  position:absolute; right:var(--pad); top:var(--pad);
+  padding:0 16px 3px; height:42px; color:var(--cream); font-size:14px;
+}
+#speech {
+  position:absolute; inset:auto 0 max(var(--pad),env(safe-area-inset-bottom)); margin:auto;
+  padding:14px 18px 18px; height:auto; width:min(620px,92vw); gap:16px;
+  font-size:16px; line-height:1.35; text-align:left; justify-content:flex-start;
+}
+#speaker { width:58px; flex:none; border:2px solid #887a98 }
+#speaker-name { display:block; margin-bottom:4px; color:var(--lime) }
+#speech i { color:var(--gold); margin-left:auto }
+@media(max-height:500px) {
+  #result .panel { width:min(580px,100%); padding:12px 18px; gap:6px }
+  #result h2 { font-size:24px }
+  #result #summary, #chapter { font-size:12px }
+  #mission-info { padding:6px 10px; gap:3px 10px; font-size:12px }
+  #mission-info.stats-view { grid-template-columns:max-content 1fr max-content 1fr }
+  #speaker { width:42px }
+  #speech { font-size:13px; padding:8px 12px 11px; gap:10px }
+  #skip-intro { height:36px }
+}
+#games #minimap { width:min(100%, 364px) }
+@media(max-height:460px) and (min-width:590px) {
+  #games #minimap { width:100% }
+}

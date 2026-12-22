@@ -1,0 +1,9 @@
+{
+  "dryness": 0.48,
+  "drynessVariation": 0.47,
+  "patchSizeTiles": 5.5,
+  "minHeightPx": 8,
+  "maxHeightPx": 23,
+  "tuftsPerTile": 14,
+  "seedHeadChance": 0.32
+}

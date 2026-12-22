@@ -1,6 +1,6 @@
 import { box } from '../pixels.js';
 
-export function zombieSprite(ctx, x, y, direction, step = 0, bob = 0, detailed = false) {
+export function zombieSprite(ctx, x, y, direction, step = 0, bob = 0, detailed = false, sway = 0) {
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.scale(direction, 1);
@@ -16,7 +16,7 @@ export function zombieSprite(ctx, x, y, direction, step = 0, bob = 0, detailed =
     rect(foot - 2, -10, 4, 9, '#61507a');
     rect(foot - 2, -3, 6, detailed ? 2 : 3, '#ae7967');
   }
-  ctx.translate(0, bob);
+  ctx.translate(Math.round(sway), bob);
   if (detailed) {
     rect(-7,-20,15,13,dark); rect(5,-18,10,6,dark);
     rect(-10,-18,6,8,dark); rect(-3,-16,12,6,dark);

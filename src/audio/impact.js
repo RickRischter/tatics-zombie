@@ -1,10 +1,16 @@
-// A single short pitch sweep shared by all melee hits.
+import { footstep } from "./footsteps/steps.js";
+import { attachWind } from './environment/wind/wind.js';
+
 let context;
+export function audioContext() { return context; }
 
 export function unlockAudio() {
   try {
     if (!globalThis.AudioContext) return;
-    context ??= new AudioContext();
+    if (!context) {
+      context = new AudioContext();
+      attachWind(context);
+    }
     if (context.state === 'suspended' || context.state === 'interrupted') {
       context.resume().catch(() => {});
     }
@@ -13,6 +19,7 @@ export function unlockAudio() {
   }
 }
 
+// A single short pitch sweep shared by all melee hits.
 export function playImpact() {
   if (context?.state !== 'running' || document.hidden) return;
   const start = context.currentTime;
@@ -29,4 +36,8 @@ export function playImpact() {
   tone.onended = () => { tone.disconnect(); gain.disconnect(); };
   tone.start(start);
   tone.stop(start + .14);
+}
+
+export function playStep(tile, enemy, delay) {
+  footstep(context, tile, enemy, delay);
 }
