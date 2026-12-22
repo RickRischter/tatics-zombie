@@ -1,0 +1,29 @@
+THE RURAL CROSSROADS — SUPPLY RUN
+
+An early campaign mission, following the tutorial prologue (The Way Back)
+and the decisive message received at the survivors' camp.
+
+Objective: reach a small rural armazém (general store), collect food,
+clothes and other useful supplies, load them into a typical Brazilian
+single-wheel construction wheelbarrow (carrinho de mão), and leave the
+area with the supplies and both survivors. One survivor can push the
+wheelbarrow while the other protects the pair. The load may affect
+movement and stamina; setting the wheelbarrow down or abandoning it
+in an emergency are possible gameplay ideas.
+
+Setting: a small rural neighborhood inspired by the old Itajubá–Maria
+da Fé road in southern Minas Gerais, Brazil, years after the apocalypse.
+Preserve the local character: hexagonal concrete paving, red-dirt side
+roads, clay-tile roofs, unfinished brick walls, colorful metal gates,
+a blue elevated water tank, banana trees, fenced pastures, drainage
+ditches, rolling hills and a small church. Keep the sunny countryside
+atmosphere, with vegetation and visible signs of neglect. The road,
+backyards and pastures offer different routes to and from the store.
+
+Concept art:
+- concept_art_close.png — close view of the survivors leaving the store.
+- concept_art_aerial.png — wider bird's-eye view of the neighborhood.
+
+Real-world reference (Google Maps):
+https://www.google.com/maps/place/22%C2%B021'05.0%22S+45%C2%B025'37.5%22W/@-22.3510291,-45.428029,531m/data=!3m1!1e3!4m4!3m3!8m2!3d-22.351392!4d-45.427094?entry=ttu
+https://maps.app.goo.gl/pAoV6zcE9nj9ceeL9?g_st=aw
