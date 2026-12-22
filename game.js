@@ -343,10 +343,11 @@ function choose(id) {
     battle.select(null);
     refresh();
   } else if (battle.targets.includes(occupant)) {
-    // Repeated taps on the board only aim. Strike commits the attack.
+    // A second tap on the selected enemy confirms the pending strike.
+    if (battle.target === id && battle.forecast) return confirm();
     battle.select(id);
     field.hover = null;
-    field.centerOn(battle.position);
+    // Keep the target under the finger so a second tap works at any zoom.
     refresh();
     canvas.focus({ preventScroll: true });
   } else if (battle.forecast) cancel();
