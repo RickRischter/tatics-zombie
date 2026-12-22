@@ -60,6 +60,7 @@ export class Termites {
       const first = Math.floor(Math.random()*stops.length);
       this.colonies.set(id,Array.from({length:count}, (_,i) => ({
         index:(first+i)%stops.length, wait:between(t.restSeconds), elapsed:0,
+        horizontal: Math.random() < .5,
       })));
     }
     const bugs = this.colonies.get(id);
@@ -87,7 +88,8 @@ export class Termites {
           bug.wait = between(t.restSeconds);
         }
       }
-      box(ctx,x+dx,y+dy,t.pixelSize,t.pixelSize,'#331d28');
+      const n = t.pixelSize;
+      box(ctx,x+dx,y+dy,bug.horizontal ? 2*n : n,bug.horizontal ? n : 2*n,'#331d28');
     }
   }
 }

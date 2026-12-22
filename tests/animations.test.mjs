@@ -7,7 +7,7 @@ import defaults from '../src/rendering/animations.json' with { type: 'json' };
 
 test('two termites keep separate clocks and travel between fixed stops', t => {
   const bugs = new Termites();
-  const values = [.1,.1,0,.99];
+  const values = [.1,.1,0,.1,.99,.9];
   t.mock.method(Math,'random',()=>values.shift() ?? .5);
   const preset = structuredClone(defaults);
   Object.assign(preset.termites,{count:[2,2],restSeconds:[20,30],walkSeconds:[1,1]});
@@ -15,7 +15,13 @@ test('two termites keep separate clocks and travel between fixed stops', t => {
   const pixels = [];
   const draw = dt => {
     pixels.length = 0;
-    bugs.draw({fillRect:(x,y)=>pixels.push([x,y])},1,0,0,dt);
+    const sizes = [];
+    bugs.draw({fillRect:(x,y,w,h)=>{
+      pixels.push([x,y]);
+      sizes.push([w,h]);
+    }},1,0,0,dt);
+    const n = preset.termites.pixelSize;
+    assert.deepEqual(sizes, [[2*n,n],[n,2*n]]);
     return structuredClone(pixels);
   };
   const initial = draw(0);

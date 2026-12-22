@@ -3,7 +3,7 @@
     "count": [0, 2],
     "restSeconds": [20, 30],
     "walkSeconds": [0.9, 1.8],
-    "pixelSize": 2,
+    "pixelSize": 1,
     "stops": [[18, 8], [13, 17], [24, 16], [9, 28], [28, 27]]
   },
   "biteChance": 0.5,

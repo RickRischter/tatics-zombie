@@ -75,7 +75,7 @@ Evaluate replay value before investing in detailed fatigue physiology, the campa
 
 Edit [animations.json](../../src/rendering/animations.json) on localhost. The running mission checks for changes once per second. Attack settings apply to the next confirmed strike. Editing termite settings regenerates the colonies.
 
-- Each mound rolls a count in the inclusive count range. Each insect independently samples restSeconds and walkSeconds. Stops are [x, y] pairs from the upper left of the 40 × 40 mound sprite. Leave at least one spare stop. Use pixelSize to inspect the insects up close.
+- Each mound rolls a count in the inclusive count range. Each insect independently samples restSeconds and walkSeconds. Stops are [x, y] pairs from the upper left of the 40 × 40 mound sprite. Leave at least one spare stop. pixelSize sets the short side in pixels. The long side is twice that size. Each termite keeps its randomly assigned horizontal or vertical orientation for life.
 - Set biteChance to 1 for bites only or 0 for swats only. Finn uses axe and Ivy uses knife. These choices affect presentation only.
 - speed multiplies the strike animation rate. lunge and recoil are fractions of the projected distance between units. swingPx controls the swing or draw distance. jawPx sets the maximum jaw opening. The tactical camera can add preparation and recovery time.
 - volume sets impact gain, pitchHz sets the initial pitch, noise controls the texture and decaySeconds controls the sound length. All four sounds are synthesized at contact.
