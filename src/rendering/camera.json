@@ -1,0 +1,12 @@
+{
+  "followSpeed": 6,
+  "turnTransition": 0.45,
+  "attackTransition": 0.35,
+  "attackZoom": 1.30,
+  "attackHold": 0.25,
+  "deadZoneWidth": 0.30,
+  "deadZoneHeight": 0.30,
+  "verticalOffset": 12,
+  "enemyFollow": true,
+  "attackMidpoint": true
+}

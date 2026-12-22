@@ -1,0 +1,26 @@
+{
+  "termites": {
+    "count": [0, 2],
+    "restSeconds": [20, 30],
+    "walkSeconds": [0.9, 1.8],
+    "pixelSize": 2,
+    "stops": [[18, 8], [13, 17], [24, 16], [9, 28], [28, 27]]
+  },
+  "biteChance": 0.5,
+  "bite": {
+    "speed": 0.9, "lunge": 0.62, "recoil": 0.12, "jawPx": 5,
+    "volume": 0.16, "pitchHz": 185, "noise": 0.85, "decaySeconds": 0.23
+  },
+  "swat": {
+    "speed": 1.1, "lunge": 0.35, "recoil": 0.26, "swingPx": 13,
+    "volume": 0.19, "pitchHz": 260, "noise": 0.65, "decaySeconds": 0.15
+  },
+  "axe": {
+    "speed": 0.94, "lunge": 0.28, "recoil": 0.24, "swingPx": 26,
+    "volume": 0.19, "pitchHz": 155, "noise": 0.55, "decaySeconds": 0.26
+  },
+  "knife": {
+    "speed": 1.2, "lunge": 0.32, "recoil": 0.15, "swingPx": 12,
+    "volume": 0.12, "pitchHz": 940, "noise": 0.42, "decaySeconds": 0.19
+  }
+}

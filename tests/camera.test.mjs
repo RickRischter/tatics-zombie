@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { TacticalCamera, cameraSettings, setCameraActive } from '../src/rendering/camera.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Field, zoomLevels, defaultZoomLevel, pinchStep } from '../src/rendering/field.js';
@@ -173,4 +175,162 @@ test('debris and butterflies use the map transform and bounds across pans and zo
   field.zoomAt(3,battle,{x:500,y:300});
   field.draw(battle,null,0,null);
   assert.equal(calls,6);
+});
+
+test('the camera follows the animated pose with lag only when a path leaves the dead zone', () => {
+  const { field, battle } = camera(1280,720);
+  field.zoomLevel = 3;
+  field.reframe(battle);
+  const director = new TacticalCamera(field);
+  const start = battle.position;
+  const origin = director.current;
+  const steps = [start,start+1,start+2,start+3,start+4];
+  director.walk(steps.slice(0,2));
+  director.tick(.05,battle,{steps, progress:.5});
+  assert.deepEqual(director.current, origin);
+  director.walk(steps);
+  battle.position = steps.at(-1);
+  const walk = {steps, progress:.5};
+  const pose = field.playerPose(battle,walk);
+  const halfway = director.focus(pose);
+  director.tick(.05,battle,walk);
+  assert.ok(field.panX < origin.x && field.panX > halfway.x);
+  const expected = origin.x + (halfway.x-origin.x)*(1-Math.exp(-cameraSettings.followSpeed*.05));
+  assert.ok(Math.abs(expected-field.panX)<1e-6);
+  for (let i=0;i<40;i++) director.tick(.05,battle,null);
+  assert.deepEqual(director.current, director.focus(field.positions[battle.position]));
+  assert.equal(director.motion,null);
+});
+
+test('human and zombie strikes center both actors but only zoom at levels 3 and 4', () => {
+  for (const [width,height] of [[667,320],[1280,720]]) {
+    const {field,battle} = camera(width,height);
+    const target = battle.units[2];
+    target.position = battle.position + 1;
+    const director = new TacticalCamera(field);
+    for (const level of [0,1,2,3]) {
+      for (const enemy of [false,true]) {
+        director.reset();
+        battle.active = enemy ? target : battle.units[0];
+        const victim = enemy ? battle.units[0] : target;
+        field.zoomLevel = level;
+        field.reframe(battle);
+        const before = director.current;
+        if (enemy) director.aimEnemy(battle,victim);
+        const timing = director.strike(battle,victim,.72);
+        const zoom = level < 2 ? 1 : cameraSettings.attackZoom;
+        const transition = cameraSettings.attackTransition;
+        const hold = cameraSettings.attackHold;
+        for (const [time, scale] of [[transition/2,(1+zoom)/2],[transition,zoom],
+          [transition+hold*.75,zoom],[transition*1.5+hold,(1+zoom)/2],[timing.end,1]]) {
+          timing.elapsed = time;
+          director.tick(.016,battle,null);
+          assert.equal(field.zoomLevel,level);
+          assert.ok(Math.abs(field.attackZoom-scale)<1e-6);
+          if (level < 2) assert.ok(!field.canvas.style.transform);
+          if (time === transition) {
+            const a = field.screenPoint(battle.position, cameraSettings.verticalOffset);
+            const b = field.screenPoint(victim.position, cameraSettings.verticalOffset);
+            assert.ok(Math.abs((a.x+b.x)/2-width/2)<2);
+            assert.ok(Math.abs((a.y+b.y)/2-field.focusY)<2);
+          }
+        }
+        assert.ok(!field.canvas.style.transform);
+        if (!enemy) assert.deepEqual(director.current,before);
+      }
+    }
+  }
+});
+
+test('enemy walkers stay off camera, share attacks on one survivor and return focus smoothly', () => {
+  const {field,battle} = camera(1280,720);
+  field.zoomLevel = 3;
+  field.reframe(battle);
+  const director = new TacticalCamera(field);
+  const [first, victim, a, b] = battle.units;
+  victim.position += 10;
+  a.position = victim.position + 1;
+  b.position = victim.position - 1;
+  const original = director.current;
+  battle.active = a;
+  director.turn(battle);
+  director.aimEnemy(battle,null);
+  director.tick(.1,battle,null);
+  assert.deepEqual(director.current,original);
+  director.aimEnemy(battle,victim);
+  director.tick(cameraSettings.attackTransition,battle,null);
+  const group = director.current;
+  assert.notDeepEqual(group,original);
+  battle.active = b;
+  director.turn(battle);
+  director.aimEnemy(battle,victim);
+  director.tick(cameraSettings.attackTransition,battle,null);
+  assert.deepEqual(director.current,group);
+  battle.active = first;
+  director.turn(battle);
+  director.tick(cameraSettings.turnTransition/2,battle,null);
+  assert.equal(field.panX,(group.x+original.x)/2);
+  director.tick(cameraSettings.turnTransition/2,battle,null);
+  assert.deepEqual(director.current,original);
+});
+
+test('manual camera changes cancel a shot and disabled enemy tracking leaves the view untouched', () => {
+  const {field,battle} = camera(1280,720);
+  field.zoomLevel = 2;
+  field.reframe(battle);
+  const settings = {...cameraSettings, enemyFollow:false, attackMidpoint:false};
+  const director = new TacticalCamera(field,settings);
+  const target = battle.units[2];
+  const timing = director.strike(battle,target,.72);
+  timing.elapsed = settings.attackTransition;
+  director.tick(.01,battle,null);
+  assert.deepEqual(director.current,director.focus(field.positions[battle.position]));
+  assert.ok(field.attackZoom>1);
+  director.reset();
+  field.pan(50,100);
+  director.tick(.05,battle,null);
+  assert.equal(field.attackZoom,1);
+  const before = director.current;
+  battle.active = target;
+  director.aimEnemy(battle,battle.units[0]);
+  director.strike(battle,battle.units[0],.72);
+  director.tick(.35,battle,null);
+  assert.deepEqual(director.current,before);
+  assert.equal(field.attackZoom,1);
+});
+
+test('camera tuning reloads each second, retains valid values and stops with the mission', async t => {
+  const defaults = JSON.parse(await readFile(new URL('../src/rendering/camera.json',import.meta.url)));
+  const saved = {...cameraSettings};
+  const originalLocation = globalThis.location;
+  globalThis.location = {hostname:'localhost'};
+  t.after(() => {
+    setCameraActive(false);
+    Object.assign(cameraSettings,saved);
+    globalThis.location = originalLocation;
+  });
+  t.mock.timers.enable({apis:['setTimeout']});
+  t.mock.method(console,'warn',()=>{});
+  let settings = {...defaults, attackZoom:1.5};
+  t.mock.method(globalThis,'fetch',async (url, options) => {
+    assert.ok(url.pathname.endsWith('/camera.json'));
+    assert.equal(options.cache,'no-store');
+    return Response.json(settings);
+  });
+  const flush = () => new Promise(resolve=>setImmediate(resolve));
+  setCameraActive(true);
+  await flush();
+  assert.equal(cameraSettings.attackZoom,1.5);
+  settings = {...defaults,deadZoneWidth:-1};
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.equal(cameraSettings.attackZoom,1.5);
+  settings = {...defaults, attackZoom:1.7};
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.equal(cameraSettings.attackZoom,1.7);
+  setCameraActive(false);
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(fetch.mock.calls.length,3);
 });

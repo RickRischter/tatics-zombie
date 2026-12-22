@@ -1,3 +1,5 @@
+import { Termites, attackPose, drawStrike } from './animations.js';
+import { cameraSettings } from './camera.js';
 import { drawTallGrass, grassRevision } from '../art/objects/tall-grass.js';
 import { Butterflies } from "./butterflies.js";
 import { bend, treePose, WindParticles } from './wind.js';
@@ -152,33 +154,13 @@ function threat(ctx, from, to) {
   pointer(ctx, to.x, to.y - 51, '#ff7565');
 }
 
-// Draw the arc and sparks on the same pixel grid as the actors.
-function slash(ctx, point, direction, progress) {
-  const t = (progress - .12) / .5;
-  if (t < 0 || t > 1) return;
-  ctx.save();
-  ctx.translate(point.x, point.y - 18);
-  ctx.scale(direction, 1);
-  for (let i = Math.max(0, Math.floor(76 * t - 36)); i < Math.min(40, t * 100); i++) {
-    const h = Math.round(6 * Math.sin(i * Math.PI / 40));
-    const y = Math.round(18 - .97 * i + h / 2);
-    box(ctx, i - 20, y - h, 1, h + 2, '#ff7938');
-    box(ctx, i - 20, y - h, 1, h, '#ffdb5c');
-    box(ctx, i - 20, y - h, 1, Math.ceil(h * .6), '#fffde6');
-  }
-  for (let i = 0; i < 9; i++) {
-    const r = 3 + (15 + (i * 7) % 11) * t;
-    box(ctx, Math.cos(i * .7) * r, Math.sin(i * .7) * r, 2, 2, i % 2 ? '#fff9da' : '#ffcf42');
-  }
-  ctx.restore();
-}
-
 export class Field {
   constructor(canvas, backdrop) {
     this.canvas = canvas;
     this.backdrop = backdrop;
     this.ctx = canvas.getContext('2d');
     this.zoomLevel = defaultZoomLevel;
+    this.attackZoom = 1;
     const variants = draw => [0,1,2,3].map(i => draw(i));
     this.scenery = {
       rock: variants(rockSprite), sparse: variants(sparseTree),
@@ -186,6 +168,7 @@ export class Field {
     };
     this.hover = null;
     this.tick = 0;
+    this.termites = new Termites();
     this.particles = new WindParticles();
     this.butterflies = new Butterflies();
   }
@@ -216,6 +199,9 @@ export class Field {
     const scale = fit * zoomLevels[this.zoomLevel];
     this.canvas.width = Math.round(width / scale);
     this.canvas.height = Math.round(height / scale);
+    this.playHeight = available / scale;
+    this.focusY = (height + topSpace - bottomSpace) / 2;
+    this.canvas.style.transformOrigin = '50% ' + this.focusY + 'px';
     this.baseX = (this.canvas.width - this.land.width) / 2;
     this.baseY = (this.canvas.height - this.land.height + (topSpace - bottomSpace) / scale) / 2;
     // Allow any tile to reach the middle of the usable viewport, plus
@@ -224,7 +210,7 @@ export class Field {
     const marginX = Math.min(halfWidth * 2, this.canvas.width * .12);
     const marginY = Math.min(halfWidth * 2, this.canvas.height * .12);
     this.panLimitX = Math.max(...this.positions.map(p => Math.abs(this.land.width / 2 - p.x))) + marginX;
-    this.panLimitY = Math.max(...this.positions.map(p => Math.abs(this.land.height / 2 - p.y + 12))) + marginY;
+    this.panLimitY = Math.max(...this.positions.map(p => Math.abs(this.land.height / 2 - p.y + cameraSettings.verticalOffset))) + marginY;
     this.panX = this.panY = 0;
     this.ctx.imageSmoothingEnabled = false;
     this.hover = null;
@@ -235,7 +221,7 @@ export class Field {
   centerOn(id) {
     if (this.zoomLevel > 1) {
       const point = this.positions[id];
-      this.pan(this.land.width / 2 - point.x, this.land.height / 2 - point.y + 12);
+      this.pan(this.land.width / 2 - point.x, this.land.height / 2 - point.y + cameraSettings.verticalOffset);
     }
   }
 
@@ -247,19 +233,34 @@ export class Field {
   get offsetX() { return Math.round(this.baseX + this.panX); }
   get offsetY() { return Math.round(this.baseY + this.panY); }
 
+  // Scale the composed pixel grid around the playable area. This never changes
+  // the four manual zoom levels, canvas resolution or saved camera settings.
+  setAttackZoom(value) {
+    if (this.attackZoom === value) return;
+    this.attackZoom = value;
+    this.canvas.style.transform = value === 1 ? '' : 'scale(' + value + ')';
+  }
+
   screenPoint(id, lift = 0) {
     const point = this.positions[id];
+    const x = (point.x + this.offsetX) * this.canvas.clientWidth / this.canvas.width;
+    const y = (point.y + this.offsetY - lift) * this.canvas.clientHeight / this.canvas.height;
+    const cx = this.canvas.clientWidth / 2;
     return {
-      x: (point.x + this.offsetX) * this.canvas.clientWidth / this.canvas.width,
-      y: (point.y + this.offsetY - lift) * this.canvas.clientHeight / this.canvas.height,
+      x: cx + (x - cx) * this.attackZoom,
+      y: this.focusY + (y - this.focusY) * this.attackZoom,
     };
   }
 
   // Keep the same world point beneath a moving pinch midpoint.
   zoomAt(level, battle, from, to = from) {
-    const rect = this.canvas.getBoundingClientRect();
+    let rect = this.canvas.getBoundingClientRect();
     const worldX = (from.x - rect.left) * this.canvas.width / rect.width - this.baseX - this.panX;
     const worldY = (from.y - rect.top) * this.canvas.height / rect.height - this.baseY - this.panY;
+    if (this.attackZoom !== 1) {
+      this.setAttackZoom(1);
+      rect = this.canvas.getBoundingClientRect();
+    }
     if (level !== this.zoomLevel) {
       this.zoomLevel = level;
       this.reframe(battle);
@@ -423,11 +424,10 @@ export class Field {
       if (pose === null) continue;
       actors.push({ ...(pose ?? (unit === battle.active ? player : this.positions[unit.position])), unit });
     }
+    const pose = effect && attackPose(effect);
     if (effect) {
-      const t = effect.progress;
       const dx = impact.x - player.x, dy = impact.y - player.y;
-      const lunge = .32 * Math.sin(Math.PI * Math.min(1, t / .54));
-      const recoil = .19 * Math.sin(Math.PI * clamp((t - .22) / .37, 0, 1));
+      const { lunge, recoil } = pose;
       for (const actor of actors) {
         const shift = actor.unit === battle.active ? lunge : actor.unit === victim ? recoil : 0;
         actor.x += Math.round(dx * shift);
@@ -458,7 +458,11 @@ export class Field {
           const idle = !step && !lift && !(walk && unit === battle.active) && !effect;
           const phase = battle.units.indexOf(unit) * 2.4;
           const sway = idle ? 2 * Math.sin(this.tick * 2.1 + phase) : 0;
-          zombieSprite(ctx, x, y - lift, direction, step, 0, true, sway);
+          const attacking = effect && unit === battle.active;
+          const bite = attacking && effect.attack.kind === 'bite';
+          const lean = bite ? Math.round(pose.reach * clamp(impact.y-y, -4, 5)) : 0;
+          zombieSprite(ctx, x, y - lift, direction, step, lean, true,
+            bite ? pose.reach*3 : sway, bite ? pose.jaw : 0, attacking);
         }
         else survivor(ctx, x, y - lift, direction, away, step, this.tick, unit === battle.units[1]);
         ctx.globalAlpha = 1;
@@ -475,7 +479,9 @@ export class Field {
         if (overlaps) ctx.globalAlpha = .35;
         const sprite = tile.object === 'tree' ? treePose(obstacle, bend('treeBendPx'))
           : tile.object === 'sparse' ? treePose(obstacle, bend('sparseTreeBendPx')) : obstacle;
-        ctx.drawImage(sprite, x - sprite.width / 2, y - sprite.height + 7);
+        const left = x - sprite.width / 2, top = y - sprite.height + 7;
+        ctx.drawImage(sprite, left, top);
+        if (tile.object === 'mound') this.termites.draw(ctx,tile.id,left,top,dt);
         ctx.globalAlpha = 1;
       }
     }
@@ -493,7 +499,7 @@ export class Field {
       return;
     }
     if (effect) {
-      slash(ctx, impact, battle.facing, effect.progress);
+      drawStrike(ctx, actors.find(a => a.unit === battle.active), impact, effect, pose.reach);
     } else if (victim) {
       brackets(ctx, impact.x, impact.y, battle.active.enemy ? '#ff7865' : '#ffdc61');
       if (battle.active.enemy) threat(ctx, player, impact);

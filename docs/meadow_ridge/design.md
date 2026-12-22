@@ -29,6 +29,24 @@ Edit [meadow-ridge.js](../../src/core/meadow-ridge.js). X runs from 0 to 31 towa
 
 Keep opening paths clear. Save edits and reload with Ctrl+Shift+R while bypassing the service worker. Start fresh to see new starting positions. Saves preserve positions, HP, turn, camera and pack flags. Speed, damage and detection use current rules. Reducing maximum HP below saved HP or blocking an occupied tile can invalidate saves. Map version 2 uses 32 columns. Older 16-column saves remain exportable. The helper PDF shows the original terrain.
 
+## Tactical camera
+
+Edit [camera.json](../../src/rendering/camera.json) while playing on localhost. The scene checks for a new preset once a second and keeps the last valid set if a save is incomplete. A shot already in progress keeps its timing. Test changes on the next action.
+
+| Setting | Effect |
+| --- | --- |
+| `followSpeed` | Exponential tracking rate per second, 0.1–100. Increase it for less lag. |
+| `deadZoneWidth`, `deadZoneHeight` | Fractions of the playable width and height, 0–1. A route entirely inside this central rectangle leaves the camera still. Set both to zero to follow every walk. |
+| `turnTransition` | Seconds for a smooth glide to a new survivor or keyboard selection, 0–5. |
+| `verticalOffset` | Camera offset in game pixels, −64 to 64. Positive values put the feet below the center of the play area. |
+| `attackMidpoint` | Center the shot between the attacker and victim. When false, frame the attacker. |
+| `attackZoom` | Temporary magnification, 1–3. Only levels 3/4 and 4/4 use it. At 1 the scale stays fixed everywhere. |
+| `attackTransition` | Seconds to move into the shot and to ease back out, 0–3 each way. |
+| `attackHold` | Seconds to keep the framing at impact, 0–3. Long transitions and holds extend the presentation of a strike. |
+| `enemyFollow` | Show enemy attacks. When false, the camera stays put throughout enemy turns. |
+
+Clicking a tile or a zombie keeps it under the pointer until confirmation. Manual panning or zooming interrupts automatic tracking. An unconfirmed attack never changes magnification. A confirmed attack uses the midpoint at all four levels, then restores the player's zoom. Enemy walking alone leaves the camera still. Consecutive attacks on the same survivor reuse the first framing, then the camera returns to the active survivor.
+
 ## Ideas to revisit
 
 Would players replay a 10–15 minute mission to try another strategy? Watch when they split up, distract enemies, fight, take cover among trees or change plans to protect each other.
@@ -52,3 +70,12 @@ Consider Finn with an axe, movement 4, damage 30 and 120 HP. Try Ivy with a mach
 The initial plan paired a Meadow Ridge sandbox with [The Rural Crossroads](../the_rural_crossroads/mission.txt) as a short campaign sample. Use the ridge to evaluate arrival, choices, conflict and resolution. Then test two survivors, required and optional objectives, scarce resources, rising pressure, alternative routes and a clear ending at the crossroads.
 
 Evaluate replay value before investing in detailed fatigue physiology, the campaign map, complex inventory, an AI director, camp management or skill trees. Revisit campaign save restrictions later.
+
+## Termites and combat animation
+
+Edit [animations.json](../../src/rendering/animations.json) on localhost. The running mission checks for changes once per second. Attack settings apply to the next confirmed strike. Editing termite settings regenerates the colonies.
+
+- Each mound rolls a count in the inclusive count range. Each insect independently samples restSeconds and walkSeconds. Stops are [x, y] pairs from the upper left of the 40 × 40 mound sprite. Leave at least one spare stop. Use pixelSize to inspect the insects up close.
+- Set biteChance to 1 for bites only or 0 for swats only. Finn uses axe and Ivy uses knife. These choices affect presentation only.
+- speed multiplies the strike animation rate. lunge and recoil are fractions of the projected distance between units. swingPx controls the swing or draw distance. jawPx sets the maximum jaw opening. The tactical camera can add preparation and recovery time.
+- volume sets impact gain, pitchHz sets the initial pitch, noise controls the texture and decaySeconds controls the sound length. All four sounds are synthesized at contact.

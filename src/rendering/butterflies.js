@@ -1,10 +1,20 @@
 import { box } from '../art/pixels.js';
 import { wind } from '../core/wind.js';
 
-// Tegosa, Mechanitis and a lemon-yellow sulphur.
+// Meadow Ridge butterfly references from southern Minas Gerais, Brazil.
+// Vieira et al. (2020), Nature and Conservation 13(2). Names follow the survey.
 const wings = [
+  // Tegosa claudina (Nymphalidae) — orange wings with dark borders.
+  // The most frequently observed species in the survey. See Table 2.
+  // https://portal.ifs.ifsuldeminas.edu.br/arquivos/paginas/menu_publica%C3%A7%C3%B5es_artigos_cient%C3%ADficos/Artigo_-_Borboletas.pdf#page=6
   ['#502637','#ff8431','#ffcd74'],
+  // Mechanitis polymnia casabranca (Nymphalidae) — elongated wings with
+  // black, orange and cream markings. Figure 1 shows a pair from Rio Machado.
+  // https://portal.ifs.ifsuldeminas.edu.br/arquivos/paginas/menu_publica%C3%A7%C3%B5es_artigos_cient%C3%ADficos/Artigo_-_Borboletas.pdf#page=4
   ['#261c32','#ff9234','#fff1a2'],
+  // Lemon-yellow sulphur (Pieridae). The original palette represents the family.
+  // Eurema deva deva is a regional example for future art studies (Table 2).
+  // https://portal.ifs.ifsuldeminas.edu.br/arquivos/paginas/menu_publica%C3%A7%C3%B5es_artigos_cient%C3%ADficos/Artigo_-_Borboletas.pdf#page=7
   ['#686026','#ffe942','#ffffb2'],
 ];
 

@@ -1,5 +1,5 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v29';
+const current = prefix + 'v32';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
   './192.png', './512.png', './game.js', './bootstrap.js', './platforms/pwa/client.js',
@@ -16,7 +16,8 @@ const assets = [
   './src/art/objects/ridge.js', './src/rendering/arrival.js',
   './src/core/library.js', './src/rendering/minimap.js', './src/saved-games.js',
   './src/core/save.js', './src/save-menu.js',
-  './src/rendering/field.js',
+  './src/rendering/animations.js', './src/rendering/animations.json',
+  './src/rendering/field.js', './src/rendering/camera.js', './src/rendering/camera.json',
   './src/rendering/opening.js',
   './src/rendering/valley.js',
 ];

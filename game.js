@@ -1,3 +1,5 @@
+import { chooseAttack, setAnimationsActive } from './src/rendering/animations.js';
+import { TacticalCamera, setCameraActive, contact } from './src/rendering/camera.js';
 import { setGrassActive } from './src/art/objects/tall-grass.js';
 import { resetVoices, updateVoices, stopVoices } from './src/audio/zombies/moans.js';
 import { setStepsActive } from './src/audio/footsteps/steps.js';
@@ -17,6 +19,7 @@ const title = byId('title'), game = byId('game');
 const canvas = byId('field'), primary = byId('primary'), secondary = byId('secondary');
 const intro = opening(byId('cemetery'));
 const field = new Field(canvas, byId('sky'));
+const director = new TacticalCamera(field);
 const hud = byId('hud'), tags = byId('targets'), damage = byId('damage'), result = byId('result');
 const previousTarget = byId('previous-target'), nextTarget = byId('next-target');
 
@@ -96,6 +99,8 @@ function syncScene() {
   const enabled = !!battle && result.hidden && !document.hidden && !portraitPhone.matches;
   // Auto-load skips Play. Try immediately, retaining gesture handlers for autoplay restrictions.
   if (enabled) unlockAudio();
+  setAnimationsActive(enabled);
+  setCameraActive(enabled);
   setGrassActive(enabled);
   setWindActive(enabled);
   setStepsActive(enabled);
@@ -324,6 +329,8 @@ function showBattle({ battle: next, camera, openingScene = false }) {
   title.hidden = true;
   game.hidden = false;
   showOrder();
+  field.termites.colonies.clear();
+  director.reset();
   field.zoomLevel = camera?.zoomLevel ?? pace.zoom;
   field.resize(battle);
   if (camera) field.pan(camera.panX, camera.panY);
@@ -337,7 +344,7 @@ function finishArrival() {
   byId('arrival').hidden = true;
   game.classList.remove('cinematic');
   syncMenuInteractivity();
-  field.centerOn(battle.position);
+  director.show(battle.position);
   refresh();
   canvas.focus({ preventScroll: true });
 }
@@ -379,6 +386,7 @@ let enemyDelay = 0;
 function aimEnemy() {
   const target = battle.targets[0];
   if (target) battle.select(target.position);
+  director.aimEnemy(battle, target);
   enemyDelay = target ? pace.aim : battle.moved ? pace.afterMove : pace.idle;
 }
 
@@ -389,7 +397,7 @@ function advance() {
   do { battle.endTurn(); } while (battle.active.enemy && !battle.prey && !battle.outcome);
   field.hover = null;
   showOrder();
-  field.centerOn(battle.position);
+  director.turn(battle);
   if (battle.active.enemy) {
     const steps = battle.pursue();
     walk = steps ? { steps, progress: 0 } : null;
@@ -400,7 +408,8 @@ function advance() {
 function strike() {
   const hit = battle.strike();
   if (!hit) return;
-  effect = { ...hit, progress: 0 };
+  const attack = chooseAttack(battle.active);
+  effect = { ...hit, attack, progress: 0, timing: director.strike(battle, hit.target, pace.strike / attack.speed) };
   damage.innerHTML = '−' + hit.damage + (hit.after ? '' : ' <strong>KO</strong>');
   if (!hit.after) showOrder();
 }
@@ -422,6 +431,7 @@ function confirm() {
     strike();
   } else if (battle.path) {
     walk = { enemy: battle.plannedEnemy, steps: battle.move(), progress: 0 };
+    director.walk(walk.steps);
   } else {
     advance();
   }
@@ -435,7 +445,7 @@ function cancel() {
   else if (battle.canUndo) {
     battle.undo();
     autoEndElapsed = 0;
-    field.centerOn(battle.position);
+    director.show(battle.position);
   }
   field.hover = null;
   refresh();
@@ -477,7 +487,7 @@ function choose(id) {
 function cycle(direction) {
   if (!canAct() || !battle.targets.length) return;
   battle.cycleTarget(direction);
-  field.centerOn(battle.position);
+  director.show(battle.target);
   field.hover = null;
   refresh();
   canvas.focus({ preventScroll: true });
@@ -493,6 +503,7 @@ byId('play').onclick = () => { unlockAudio(); requestLandscape(); openBattleMenu
 byId('back').onclick = returnToTitle;
 byId('zoom').onclick = () => {
   resetBoardInput();
+  director.reset();
   field.zoomLevel = (field.zoomLevel + 1) % zoomLevels.length;
   field.reframe(battle);
   zoomLabel();
@@ -518,6 +529,7 @@ canvas.addEventListener?.('wheel', event => {
   const level = Math.max(0, Math.min(zoomLevels.length - 1, field.zoomLevel - Math.sign(event.deltaY)));
   if (level === field.zoomLevel) return;
   field.zoomAt(level, battle, { x: event.clientX, y: event.clientY });
+  director.reset();
   zoomLabel();
   positionTags();
 }, { passive: false });
@@ -528,6 +540,7 @@ canvas.onpointerdown = event => {
   if (boardPointers.size && (event.pointerType !== 'touch' ||
       [...boardPointers.values()].some(point => point.type !== 'touch'))) return;
   if (boardPointers.size >= 2 || (!boardPointers.size && !event.isPrimary)) return;
+  director.reset();
   canvas.setPointerCapture(event.pointerId);
   boardPointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
   if (boardPointers.size === 2) {
@@ -642,7 +655,7 @@ document.addEventListener('keydown', event => {
     }
     if (next && (battle.routes.has(next.id) || next.id === battle.position || battle.targets.some(u => u.position === next.id))) {
       battle.select(next.id);
-      field.centerOn(next.id);
+      director.show(next.id);
       refresh();
     }
   }
@@ -651,6 +664,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('resize', () => {
   resetBoardInput();
   if (battle) {
+    director.reset();
     field.resize(battle);
     positionTags();
   }
@@ -666,10 +680,13 @@ function frame(now) {
   if (arrival) return arrivalFrame(dt);
   if (effect) {
     const previousProgress = effect.progress;
-    effect.progress += dt / pace.strike;
-    if (previousProgress <= .23 && effect.progress > .23) playImpact();
-    if (effect.progress >= 1) finishStrike();
-    else if (effect.progress > .23) {
+    const timing = effect.timing;
+    timing.elapsed += dt;
+    effect.progress = Math.max(0, Math.min(1, (timing.elapsed - timing.windup) / timing.duration));
+    director.tick(dt, battle, walk);
+    if (previousProgress < contact && effect.progress >= contact) playImpact(effect.attack);
+    if (timing.elapsed >= timing.end) finishStrike();
+    else if (effect.progress >= contact) {
       const point = field.screenPoint(effect.target.position, 40);
       damage.hidden = false;
       damage.style.left = Math.max(46, Math.min(canvas.clientWidth - 46, point.x)) + 'px';
@@ -684,7 +701,6 @@ function frame(now) {
     if (walk.progress >= walk.steps.length - 1) {
       const enemy = walk.enemy;
       walk = null;
-      field.centerOn(battle.position);
       if (battle.active.enemy) aimEnemy();
       else if (enemy && !battle.outcome && battle.targets.includes(enemy)) {
         battle.select(enemy.position);
@@ -711,6 +727,10 @@ function frame(now) {
     }
   } else {
     autoEndElapsed = 0;
+  }
+  if (!effect && director.motion) {
+    director.tick(dt, battle, walk);
+    positionTags();
   }
   field.draw(battle, walk, dt, effect);
   if (result.hidden && !document.hidden) updateVoices(battle, field, walk, dt);
