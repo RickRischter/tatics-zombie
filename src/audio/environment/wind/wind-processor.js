@@ -1,4 +1,5 @@
 // Audio-rate counterpart of docs/meadow_ridge/sounds/wind.scd.
+const fadeSeconds = 10;
 const random = () => 2 * Math.random() - 1;
 const clip = (x, low, high) => Math.max(low, Math.min(high, x));
 // SuperCollider Lag reaches 0.1% of the initial error in the given time.
@@ -88,6 +89,10 @@ class RidgeWind extends AudioWorkletProcessor {
   ripple = slowNoise();
   volume = 0;
   gain = 0;
+  envelope = 0;
+  envelopeStart = 0;
+  envelopeTarget = 0;
+  envelopeElapsed = 0;
   power = 0;
   frames = 0;
 
@@ -95,7 +100,7 @@ class RidgeWind extends AudioWorkletProcessor {
     super();
     this.port.onmessage = ({ data }) => {
       if (!data) {
-        if (this.target) this.target.volume = 0;
+        this.fadeTo(0);
         return;
       }
       this.target = {
@@ -104,24 +109,38 @@ class RidgeWind extends AudioWorkletProcessor {
         rate: clip(data.rate, .02, 1),
         brightness: clip(data.brightness, 300, 5000),
       };
+      this.fadeTo(1);
       this.strength ??= this.target.strength;
       this.rate ??= this.target.rate;
       this.brightness ??= this.target.brightness;
     };
   }
 
+  fadeTo(target) {
+    if (target === this.envelopeTarget) return; // Live tuning must not restart the fade.
+    this.envelopeStart = this.envelope;
+    this.envelopeTarget = target;
+    this.envelopeElapsed = 0;
+  }
+
   process(inputs, [output]) {
     const target = this.target;
-    if (!target || (!target.volume && this.volume < .000001)) return true;
+    if (!target || (!this.envelopeTarget && !this.envelope && !this.gain)) return true;
     const dt = output[0].length / sampleRate;
+    this.envelopeElapsed = Math.min(fadeSeconds, this.envelopeElapsed + dt);
+    if (this.envelopeElapsed > fadeSeconds - 1e-9) this.envelopeElapsed = fadeSeconds;
+    const fraction = this.envelopeElapsed / fadeSeconds;
+    this.envelope = this.envelopeStart + (this.envelopeTarget - this.envelopeStart) * fraction;
     this.volume = lag(this.volume, target.volume, dt, .5);
+    if (!target.volume && this.volume < .000001) this.volume = 0;
+    if (!this.volume && !this.gain) return true; // The previous block already reported silence.
     this.strength = lag(this.strength, target.strength, dt, 2);
     this.rate = lag(this.rate, target.rate, dt, 1);
     this.brightness = lag(this.brightness, target.brightness, dt, 1);
     const gust = .5 + .5 * this.gust(dt * this.rate);
     const energy = clip(this.strength * (.35 + gust) + this.ripple(dt * .8) * .04, 0, 1);
     const cutoff = this.brightness * (.45 + energy);
-    const gain = (.2 + energy) * this.volume;
+    const gain = (.2 + energy) * this.volume * this.envelope;
     for (let ch = 0; ch < output.length; ch++) {
       this.channels[ch](output[ch], energy, cutoff, this.gain, gain);
     }
@@ -130,7 +149,7 @@ class RidgeWind extends AudioWorkletProcessor {
       for (let i = 0; i < samples.length; i++) this.power += samples[i] * samples[i];
     }
     this.frames += output[0].length;
-    const silent = !target.volume && this.volume < .000001;
+    const silent = (!this.envelope && !this.envelopeTarget) || (!target.volume && !this.volume);
     if (this.frames >= sampleRate * .05 || silent) {
       const dbFS = silent ? -Infinity : 10 * Math.log10(this.power / (this.frames * output.length));
       this.port.postMessage({ dbFS, seconds: this.frames / sampleRate });

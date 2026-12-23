@@ -22,8 +22,8 @@ export function setWindActive(enabled) {
   else {
     clearTimeout(timer);
     clearTimeout(motionTimer);
-    measureWind(-Infinity, 0);
-    voice?.port.postMessage(null);
+    if (voice) voice.port.postMessage(null);
+    else measureWind(-Infinity, 0);
   }
 }
 
@@ -35,11 +35,17 @@ async function startWind() {
       await context.audioWorklet.addModule(processorURL.href);
       voice = new AudioWorkletNode(context, 'ridge-wind', { outputChannelCount: [2] });
       voice.port.onmessage = ({ data }) => {
-        if (active) measureWind(data.dbFS, data.seconds);
+        measureWind(data.dbFS, data.seconds);
       };
       voice.connect(context.destination);
     }
-    if (active) await readSettings();
+    if (active) {
+      let version;
+      do {
+        version = generation;
+        await readSettings(version);
+      } while (active && version !== generation);
+    }
   } catch (error) {
     console.warn('Wind audio unavailable', error);
   } finally {
@@ -72,11 +78,12 @@ async function read(url, apply) {
   }
 }
 
-async function readSettings() {
+async function readSettings(version) {
   await read(settingsURL, settings => {
+    if (version !== generation) return;
     const keys = ['volume', 'strength', 'rate', 'brightness'];
     if (!keys.every(key => Number.isFinite(settings?.[key]))) throw new Error('Invalid wind controls');
     voice.port.postMessage(settings);
   });
-  if (liveEditing() && active) timer = setTimeout(startWind, 1000);
+  if (liveEditing() && active && version === generation) timer = setTimeout(startWind, 1000);
 }

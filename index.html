@@ -35,8 +35,11 @@
     <div id="damage" aria-hidden="true" hidden></div>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
-      <div class="map-name"><small id="wave-count">Recover the pack</small><h2>Meadow Ridge</h2></div>
-      <div class="turn panel" aria-live="polite"><i data-icon="sun"></i><span id="turn">Turn 01</span></div>
+      <div class="map-name"><h2>Meadow Ridge</h2></div>
+      <div class="turn panel">
+        <i data-icon="sun"></i><div class="turn-details"><span id="turn">Turn 01</span>
+          <span id="wave-count" aria-live="polite">Grab the backpack</span></div>
+      </div>
       <button id="zoom" class="square" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
     </header>
     <aside id="order" aria-label="Turn order" aria-live="polite"></aside>
@@ -76,6 +79,13 @@
         <h2 id="options-title">Options</h2>
         <button id="close-options" class="square" aria-label="Close options" autofocus><i data-icon="cancel"></i></button>
       </div>
+      <section id="options-objectives" aria-labelledby="objectives-title">
+        <h3 id="objectives-title">Mission objectives</h3>
+        <ol class="objective-list">
+          <li id="options-pack">Grab the backpack <small id="pack-status">Pending</small></li>
+          <li id="options-exit">Reach the exit <small id="exit-status">Pending</small></li>
+        </ol>
+      </section>
       <div id="slot"></div>
       <div class="menu-row">
         <button id="save">Quick Save <kbd>F6</kbd></button>
@@ -171,6 +181,18 @@
       </div>
     </div>
   </dialog>
+  <section id="mission-banner" hidden role="dialog" aria-modal="true" aria-labelledby="banner-heading" tabindex="-1">
+    <div class="banner-content">
+      <small class="banner-chapter">The Last Broadcast · 01</small>
+      <h2 id="banner-heading">Meadow Ridge</h2>
+      <ol class="objective-list">
+        <li>Grab the backpack <span>Recover the yellow pack.</span></li>
+        <li>Reach the exit <span>Bring all living survivors to the green tiles.</span></li>
+      </ol>
+      <p id="banner-warning" hidden>Don't leave without the backpack!</p>
+      <button id="banner-continue" class="action" hidden>Continue</button>
+    </div>
+  </section>
   <section id="result" hidden role="dialog" aria-modal="true" aria-labelledby="outcome" aria-describedby="summary">
     <div class="panel">
       <small id="chapter">The Last Broadcast · 01</small>

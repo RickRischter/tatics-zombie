@@ -77,6 +77,36 @@ function showOrder() {
 let arrival = null;
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
 const options = byId('options');
+const missionBanner = byId('mission-banner');
+let bannerTimer;
+missionBanner.hidden = true;
+
+function dismissMissionBanner(resume = true) {
+  clearTimeout(bannerTimer);
+  missionBanner.hidden = true;
+  if (resume) {
+    syncMenuInteractivity();
+    if (battle) refresh();
+    canvas.focus({ preventScroll: true });
+  }
+}
+
+function showMissionBanner(warning = false) {
+  clearTimeout(bannerTimer);
+  missionBanner.dataset.mode = warning ? 'warning' : 'intro';
+  byId('banner-heading').textContent = warning ? 'Backpack required' : 'Meadow Ridge';
+  byId('banner-warning').hidden = !warning;
+  byId('banner-continue').hidden = !warning;
+  missionBanner.hidden = false;
+  resetBoardInput();
+  syncMenuInteractivity();
+  if (warning) byId('banner-continue').focus({ preventScroll: true });
+  else {
+    missionBanner.focus({ preventScroll: true });
+    bannerTimer = setTimeout(dismissMissionBanner, 4500);
+  }
+}
+byId('banner-continue').onclick = () => dismissMissionBanner();
 const saveMenu = setupSaveMenu({
   getBattle: () => battle, field, resetInput: resetBoardInput, resume: showBattle, notice,
 });
@@ -112,9 +142,10 @@ document.addEventListener('click', unlockAudio, { once: true, capture: true });
 function syncMenuInteractivity() {
   const paused = portraitPhone.matches;
   syncScene();
-  title.inert = game.inert = paused || !result.hidden;
+  title.inert = game.inert = paused || !result.hidden || !missionBanner.hidden;
+  missionBanner.inert = paused;
   result.inert = paused;
-  byId('menu').hidden = paused || !result.hidden || !!arrival;
+  byId('menu').hidden = paused || !result.hidden || !!arrival || !missionBanner.hidden;
   if (paused) {
     byId('controls-dialog').close();
     byId('games').close();
@@ -131,7 +162,7 @@ platform.initialize(syncOrientation, () => Boolean(battle || !result.hidden));
 syncOrientation();
 
 function canAct() {
-  return !arrival && !portraitPhone.matches && battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
+  return missionBanner.hidden && !arrival && !portraitPhone.matches && battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
 }
 
 function positionTags() {
@@ -205,11 +236,18 @@ function showForecast(hit) {
 }
 
 function updateGoal() {
-  const alive = battle.living.filter(u => !u.enemy);
+  const alive = battle?.living.filter(u => !u.enemy) ?? [];
   const exited = alive.filter(u => tiles[u.position].exit).length;
-  byId('wave-count').textContent = battle.hasPack
-    ? 'Reach exit · ' + exited + '/' + alive.length : 'Recover orange pack';
-  if (battle.hasBonusPack) byId('wave-count').textContent += ' ★';
+  const collected = !!battle?.hasPack;
+  const extracted = collected && alive.length > 0 && exited === alive.length;
+  const goal = collected ? 'Reach the exit · ' + exited + '/' + alive.length : 'Grab the backpack';
+  const caption = byId('wave-count');
+  if (caption.textContent !== goal) caption.textContent = goal;
+  caption.dataset.phase = collected ? 'exit' : 'pack';
+  byId('options-pack').classList.toggle('complete', collected);
+  byId('pack-status').textContent = collected ? 'Complete' : 'Pending';
+  byId('options-exit').classList.toggle('complete', extracted);
+  byId('exit-status').textContent = extracted ? 'Complete' : collected ? exited + '/' + alive.length : 'Pending';
 }
 
 function refresh() {
@@ -274,6 +312,7 @@ function setZombieCount(count) {
 }
 
 function openBattleMenu(replay = false) {
+  dismissMissionBanner(false);
   resetBoardInput();
   const win = replay && battle.outcome === 'Victory';
   byId('chapter').textContent = replay ? '01   /   Meadow Ridge' : 'The Last Broadcast   /   01';
@@ -291,7 +330,7 @@ function openBattleMenu(replay = false) {
     ['Damage taken', humans.reduce((sum,u) => sum + u.maxHp - u.hp,0)],
     ['Turns', battle.turn], ['Orange pack', battle.hasPack ? 'Recovered' : 'Left behind'],
     ['Blue pack', battle.hasBonusPack ? 'Recovered' : 'Left behind'],
-  ] : [['01', 'Walk over the orange backpack.'], ['02', 'Get all living survivors onto the green exits at the end of the road.'],
+  ] : [['01', 'Grab the backpack. Walk over the yellow pack.'], ['02', 'Reach the exit. Get all living survivors onto the green tiles.'],
     ['★', 'Optional · Collect the blue pack beyond the fence.']];
   for (const [key,value] of details) {
     const label = document.createElement('strong'), detail = document.createElement('span');
@@ -314,6 +353,7 @@ function startGame(count = initialZombieCount) {
 }
 
 function showBattle({ battle: next, camera, openingScene = false }) {
+  dismissMissionBanner(false);
   arrival = openingScene ? new Arrival() : null;
   game.classList.toggle('cinematic', !!arrival);
   byId('arrival').hidden = !arrival;
@@ -340,13 +380,14 @@ function showBattle({ battle: next, camera, openingScene = false }) {
 }
 
 function finishArrival() {
+  if (!arrival) return;
   arrival = null;
   byId('arrival').hidden = true;
   game.classList.remove('cinematic');
   syncMenuInteractivity();
   director.show(battle.position);
+  showMissionBanner();
   refresh();
-  canvas.focus({ preventScroll: true });
 }
 byId('skip-intro').onclick = finishArrival;
 byId('speech').onclick = () => arrival?.next();
@@ -372,7 +413,9 @@ function returnToTitle() {
   if (platform.applyUpdate()) return;
   clearTimeout(hintTimer);
   resetBoardInput();
+  dismissMissionBanner(false);
   battle = walk = effect = null;
+  updateGoal();
   autoEndElapsed = 0;
   result.hidden = true;
   syncMenuInteractivity();
@@ -524,7 +567,7 @@ function pinchGeometry() {
 }
 
 canvas.addEventListener?.('wheel', event => {
-  if (!battle || !result.hidden || options.open || portraitPhone.matches || event.ctrlKey || !event.deltaY) return;
+  if (!battle || !result.hidden || !missionBanner.hidden || options.open || portraitPhone.matches || event.ctrlKey || !event.deltaY) return;
   event.preventDefault();
   const level = Math.max(0, Math.min(zoomLevels.length - 1, field.zoomLevel - Math.sign(event.deltaY)));
   if (level === field.zoomLevel) return;
@@ -602,6 +645,7 @@ canvas.onpointerleave = () => { field.hover = null; };
 document.addEventListener('keydown', event => {
   if (portraitPhone.matches) return;
   if (battle || event.key === 'Enter' || event.key === ' ') unlockAudio();
+  if (!missionBanner.hidden) return;
   if (arrival) {
     if (['Escape','Enter',' '].includes(event.key)) {
       event.preventDefault();
@@ -678,6 +722,11 @@ function frame(now) {
   if (portraitPhone.matches || options.open) return;
   if (!battle) return intro.draw(dt);
   if (arrival) return arrivalFrame(dt);
+  if (!missionBanner.hidden) {
+    if (director.motion) director.tick(dt, battle, walk);
+    field.draw(battle, walk, dt, effect);
+    return;
+  }
   if (effect) {
     const previousProgress = effect.progress;
     const timing = effect.timing;
@@ -708,6 +757,7 @@ function frame(now) {
       }
       refresh();
       if (battle.outcome) openBattleMenu(true);
+      else if (!battle.active.enemy && !battle.hasPack && tiles[battle.position].exit) showMissionBanner(true);
       else if (battle.hasBonusPack && !battle.hadBonusPack) notice('★ Optional objective complete · Blue pack recovered');
       else if (battle.hasPack && !battle.hadPack) notice('Pack recovered · Follow the road to the green exits');
     }

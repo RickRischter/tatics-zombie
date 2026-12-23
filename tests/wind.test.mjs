@@ -7,7 +7,7 @@ import { wind as state, configureMotion, measureWind, particleSpeed } from '../s
 const motion = JSON.parse(await readFile(new URL('../src/audio/environment/wind/motion.json', import.meta.url)));
 const preset = JSON.parse(await readFile(new URL('../src/audio/environment/wind/wind.json', import.meta.url)));
 
-test('wind produces stereo audio, follows live settings and fades out', async () => {
+test('wind produces stereo audio with ten-second fades independent of live settings', async () => {
   let Wind, meter;
   globalThis.AudioWorkletProcessor = class { port = { postMessage(data) { meter = data; } }; };
   globalThis.registerProcessor = (name, processor) => { Wind = processor; };
@@ -29,18 +29,37 @@ test('wind produces stereo audio, follows live settings and fades out', async ()
     assert.ok(power === 0 || difference > 0);
     return power;
   }
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
   assert.equal(render(), 0);
   set({ ...preset, volume: .25 });
   assert.ok(render() > 0);
+  near(wind.envelope, .1);
   assert.ok(Number.isFinite(meter.dbFS));
   set({ ...preset, volume: 0 });
   assert.ok(render() > 0);
   assert.equal(render(), 0);
+  near(wind.envelope, .3);
   set({ ...preset, volume: .25 });
+  for (let i = 0; i < 7; i++) assert.ok(render() > 0);
+  assert.equal(wind.envelope, 1);
+  set(null);
+  for (let i = 1; i <= 9; i++) {
+    assert.ok(render() > 0);
+    near(wind.envelope, 1 - i / 10);
+  }
   assert.ok(render() > 0);
+  assert.equal(wind.envelope, 0);
+  assert.equal(meter.dbFS, -Infinity);
+  assert.equal(render(), 0);
+  // Interrupt a new fade and still fade smoothly to zero over ten seconds.
+  set(preset);
+  render();
+  near(wind.envelope, .1);
   set(null);
   render();
-  assert.equal(meter.dbFS, -Infinity);
+  near(wind.envelope, .09);
+  for (let i = 0; i < 9; i++) render();
+  assert.equal(wind.envelope, 0);
   assert.equal(render(), 0);
 });
 
