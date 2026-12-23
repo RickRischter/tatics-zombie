@@ -709,7 +709,10 @@ window.addEventListener('resize', () => {
   resetBoardInput();
   if (battle) {
     director.reset();
+    const { panX, panY, h } = field;
     field.resize(battle);
+    // Mobile browsers can resize the viewport as the address bar retracts.
+    if (field.h === h) field.pan(panX, panY);
     positionTags();
   }
   else intro.reset();

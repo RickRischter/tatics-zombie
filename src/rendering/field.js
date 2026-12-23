@@ -12,6 +12,9 @@ import { drawValley } from './valley.js';
 // Keep the two original levels and add a wider overview and close-up.
 export const zoomLevels = Object.freeze([.75, 1, 2.1, 3.2]);
 export const defaultZoomLevel = 1;
+// Match the horizontal framing of the 1911 × 1041 desktop reference at 2/4.
+// Browser bars and HUD margins affect vertical composition only.
+const referenceViewWidth = 1776;
 
 // Each 25% change in finger separation moves one discrete zoom step.
 // Keep the remaining separation change so a large pinch can cross several steps.
@@ -195,9 +198,8 @@ export class Field {
     const topSpace = short ? 0 : width < 800 ? 65 : 15;
     const bottomSpace = short ? 49 : width < 801 ? 110 : 89;
     const available = Math.max(height * .60, height - topSpace - bottomSpace);
-    const fit = Math.min(width / this.land.width, available / this.worldHeight);
-    const scale = fit * zoomLevels[this.zoomLevel];
-    this.canvas.width = Math.round(width / scale);
+    this.canvas.width = Math.round(referenceViewWidth / zoomLevels[this.zoomLevel]);
+    const scale = width / this.canvas.width;
     this.canvas.height = Math.round(height / scale);
     this.playHeight = available / scale;
     this.focusY = (height + topSpace - bottomSpace) / 2;

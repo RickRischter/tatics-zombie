@@ -334,3 +334,21 @@ test('camera tuning reloads each second, retains valid values and stops with the
   await flush();
   assert.equal(fetch.mock.calls.length,3);
 });
+
+test('desktop and landscape phones show the same horizontal span at all four zoom levels', () => {
+  // Include a short browser viewport, its fullscreen counterpart and a second phone.
+  const devices = [[1911,1041],[820,324],[820,378],[740,295]];
+  for (const [width,height] of devices) {
+    const {field,battle} = camera(width,height);
+    for (const [level,span] of [2368,1776,846,555].entries()) {
+      field.zoomLevel = level;
+      field.reframe(battle);
+      assert.equal(field.canvas.width,span);
+      assert.ok(Math.abs(field.canvas.height - height*span/width) <= .5);
+      const a = field.screenPoint(battle.position);
+      const b = field.screenPoint(battle.position+1);
+      assert.ok(Math.abs((b.x-a.x)/width - 28/span) < 1e-6);
+      assert.equal(field.hit(a.x,a.y),battle.position);
+    }
+  }
+});
