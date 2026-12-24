@@ -29,19 +29,27 @@ export function restGain(unit, adjacent, actions = 1) {
   return Math.min(capacity(unit)-unit.stamina, actions * rates[Math.min(adjacent,rates.length-1)]);
 }
 
-export const moveCost = d => survivor.moveFactor * d * (d + 1) / 2;
+export const moveCost = steps => survivor.movement[steps-1]?.cost ?? Infinity;
 
-// Balanced partitions minimize a convex step cost.
+// Enumerate each partition once, longest segment first. Different splits
+// can use the same AP and still have different costs and ghost positions.
 export function movementOptions(distance, stamina, actions) {
   const options = [];
-  for (let count = 1; count <= Math.min(actions,distance); count++) {
-    if (distance > survivor.maxSteps * count) continue;
-    const q = Math.floor(distance/count), r = distance%count;
-    const segments = Array(count-r).fill(q).concat(Array(r).fill(q+1));
-    const cost = segments.reduce((sum,d) => sum + moveCost(d),0);
-    options.push({ count, segments, cost, available: cost <= stamina });
+  function split(left, limit, segments, cost) {
+    if (left === 0 && segments.length) {
+      options.push({
+        key: segments.join('+'), count: segments.length, segments, cost,
+        available: cost <= stamina,
+      });
+      return;
+    }
+    if (left > limit * (actions-segments.length)) return;
+    for (let steps=Math.min(left,limit); steps>0; steps--) {
+      split(left-steps, steps, [...segments,steps], cost+moveCost(steps));
+    }
   }
-  return options;
+  split(distance, survivor.movement.length, [], 0);
+  return options.sort((a,b) => a.cost-b.cost || a.count-b.count);
 }
 
 export function canPay(attack, stamina) {

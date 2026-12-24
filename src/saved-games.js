@@ -12,7 +12,7 @@ export function setupSavedGames({ getBattle, field, decode, load, download, pick
   let selected, raw, action;
 
   function preview(battle) {
-    byId('game-map').textContent = battle ? 'Meadow Ridge' : selected ? 'Preview unavailable' : 'No saved games';
+    byId('game-map').textContent = battle ? battle.mission.name : selected ? 'Preview unavailable' : 'No saved games';
     byId('game-preview').hidden = !battle;
     if (battle) {
       drawMinimap(byId('minimap'), battle);
@@ -87,7 +87,7 @@ export function setupSavedGames({ getBattle, field, decode, load, download, pick
     byId('confirm-game').textContent = verb;
     byId('confirm-game').classList.toggle('danger', mode === 'delete');
     input.hidden = input.disabled = !naming;
-    input.value = mode === 'new' ? 'Meadow Ridge · Turn ' + getBattle().turn : selected.name;
+    input.value = mode === 'new' ? getBattle().mission.name + ' · Turn ' + getBattle().turn : selected.name;
     left.inert = true;
     byId('game-buttons').hidden = true;
     editor.hidden = false;

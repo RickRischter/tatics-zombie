@@ -31,28 +31,32 @@ function firstEnemy(b) {
   assert.ok(b.active.enemy);
 }
 
-test('triangular costs and minimum partitions reproduce the movement tables',()=>{
-  assert.deepEqual([1,2,3,4,5].map(moveCost),[5,15,30,50,75]);
-  const table = [[5],[15,10],[30,20,15],[50,30,25],[75,45,35],[60,45],[80,60],[100,75],[125,90],[150,110]];
-  table.forEach((costs,index)=>{
-    const options = movementOptions(index+1,100,3);
-    assert.deepEqual(options.map(o=>o.cost),costs);
+test('movement uses the shared four-step table and ranks all distinct partitions by cost',()=>{
+  assert.deepEqual([1,2,3,4,5].map(moveCost),[5,15,45,90,Infinity]);
+  const costs = [5,10,15,25,35,45,75,105,135,180,225,270];
+  costs.forEach((cost,index)=>{
+    const options = movementOptions(index+1,200,3);
+    assert.equal(options[0].cost,cost);
     for (const o of options) {
       assert.equal(o.segments.reduce((a,b)=>a+b),index+1);
-      assert.equal(o.available,o.cost<=100);
+      assert.equal(o.available,o.cost<=200);
+      assert.ok(o.segments.every(d=>d>=1 && d<=4));
     }
   });
-  const reach = [[0,0,0,0],[10,1,2,2],[15,2,2,3],[25,2,3,4],[30,3,4,4],[35,3,4,5],
-    [45,3,5,6],[50,4,5,6],[60,4,6,7],[75,5,6,8],[80,5,7,8],[90,5,7,9],[100,5,8,9]];
-  for (const [st,...limits] of reach) {
+  assert.deepEqual(movementOptions(10,200,3).map(o=>o.cost),[180,195]);
+  assert.deepEqual(movementOptions(13,200,3),[]);
+  for (const [stamina,...limits] of [[0,0,0,0],[5,1,1,1],[15,2,2,3],[45,3,4,6],
+    [90,4,6,7],[135,4,7,9],[200,4,8,10]]) {
     for (const [index,max] of limits.entries()) {
-      for (let d=1;d<=15;d++) assert.equal(movementOptions(d,st,index+1).some(o=>o.available),d<=max);
+      for (let d=1;d<=12;d++) {
+        assert.equal(movementOptions(d,stamina,index+1).some(o=>o.available),d<=max);
+      }
     }
   }
 });
 
 test('movement previews, actual orders, repeat confirmation and undo agree',()=>{
-  for (const [d,ap,st,cost] of [[5,1,100,75],[5,2,100,45],[5,3,100,35],[9,3,100,90],[6,3,45,45]]) {
+  for (const [d,ap,st,cost] of [[4,1,100,90],[5,2,100,60],[5,3,100,35],[9,3,140,135],[6,3,45,45]]) {
     const {b,hero}=arena([44,22]);
     hero.stamina=st;
     b.updateRoutes();
@@ -74,7 +78,9 @@ test('movement previews, actual orders, repeat confirmation and undo agree',()=>
 
 test('invalidated selections spend nothing, including a combined movement and precise attack',()=>{
   const {b,hero,z:[enemy]}=arena([14]);
+  hero.stamina=100;
   assert.ok(b.planStrike(enemy));
+  assert.ok(b.chooseMovement(1));
   assert.equal(b.chooseAttack('precise'),false);
   assert.ok(b.chooseMovement(2));
   assert.ok(b.chooseAttack('precise'));
@@ -90,7 +96,7 @@ test('invalidated selections spend nothing, including a combined movement and pr
 
 test('green recovery occurs once on the personal turn, yellow once per round, red stays fixed',()=>{
   const {b,hero,raul,lia}=arena([11],[9]);
-  assert.deepEqual([hero.stamina,raul.stamina,lia.stamina],[100,90,100]);
+  assert.deepEqual([hero.stamina,raul.stamina,lia.stamina],[200,190,200]);
   assert.deepEqual([hero.red,raul.red,lia.red],[0,10,0]);
   hero.stamina=raul.stamina=0;
   b.endTurn();
@@ -105,7 +111,7 @@ test('green recovery occurs once on the personal turn, yellow once per round, re
   assert.equal(raul.stamina,45);
   assert.equal(b.turn,2);
   assert.deepEqual([hero.yellow,raul.yellow,lia.yellow],[1,1,1]);
-  assert.equal(capacity(raul),89);
+  assert.equal(capacity(raul),189);
   b.select(at(11));
   b.select(null);
   b.updateRoutes();
@@ -114,8 +120,8 @@ test('green recovery occurs once on the personal turn, yellow once per round, re
   assert.equal(loaded.active.stamina,45);
   assert.equal(loaded.active.yellow,1);
   b.endTurn();
-  assert.equal(raul.stamina,89);
-  Object.assign(hero,{yellow:40,stamina:20});
+  assert.equal(raul.stamina,90);
+  Object.assign(hero,{yellow:140,stamina:20});
   recover(hero);
   assert.equal(hero.stamina,60);
 });
@@ -134,11 +140,11 @@ test('manual and automatic rests respect current pressure, the cap and remaining
   assert.ok(!b.rest());
   b.endTurn();
   assert.equal(hero.stamina,70);
-  b.active.stamina=88;
+  b.active.stamina=188;
   assert.equal(b.restRecovery,2);
   assert.equal(b.passRecovery,2);
   b.endTurn();
-  assert.equal(b.units[1].stamina,90);
+  assert.equal(b.units[1].stamina,190);
 });
 
 test('passing is equivalent to resting once per remaining action',()=>{
@@ -158,6 +164,8 @@ test('passing is equivalent to resting once per remaining action',()=>{
 test('movement stops follow the selected partition and only feasible options are offered',()=>{
   const {b,hero,z:[enemy]}=arena([30]);
   b.select(at(16));
+  assert.deepEqual(b.movementStops,[at(12),at(14),at(16)]);
+  assert.ok(b.chooseMovement(2));
   assert.deepEqual(b.movementStops,[at(13),at(16)]);
   assert.ok(b.chooseMovement(3));
   assert.deepEqual(b.movementStops,[at(12),at(14),at(16)]);
@@ -167,11 +175,13 @@ test('movement stops follow the selected partition and only feasible options are
   assert.deepEqual(b.moveOptions.map(o=>o.count),[3]);
   assert.ok(!b.chooseMovement(2));
   enemy.position=at(14);
+  hero.stamina=55;
   b.beginTurn();
   assert.ok(b.planStrike(enemy));
+  assert.ok(b.chooseMovement(1));
   assert.deepEqual(b.attackOptions.map(a=>a.key),['shove']);
   assert.ok(b.chooseMovement(2));
-  assert.deepEqual(b.attackOptions.map(a=>a.key),['shove','strong']);
+  assert.deepEqual(b.attackOptions.map(a=>a.key),['weak','shove','strong']);
   assert.ok(b.chooseAttack('strong'));
   b.chooseMovement(2);
   assert.equal(b.attackKey,'strong');
@@ -248,7 +258,7 @@ test('push stops before units, terrain, and the edge, preserving listed damage',
     } else {
       b.select(a.position);
       assert.ok(!b.chooseAttack('strong'));
-      assert.deepEqual([hero.stamina,b.actions],[100,3]);
+      assert.deepEqual([hero.stamina,b.actions],[200,3]);
     }
     assert.equal(a.position,at(enemyX+actual));
     assert.ok(!tiles[a.position].object);
@@ -296,7 +306,7 @@ test('zombies pay a step per action and only consecutive hits on the same target
   b.endTurn();
   assert.equal(attack(b,hero).followUp,false);
   assert.equal(attack(b,hero).followUp,true);
-  assert.equal(hero.stamina,65);
+  assert.equal(hero.stamina,165);
 });
 
 test('a lethal counter cancels the second hit and the scheduler proceeds in order',()=>{
@@ -317,6 +327,7 @@ test('a lethal counter cancels the second hit and the scheduler proceeds in orde
 
 test('four-turn three-walker worked example, including per-attack automatic fallback',()=>{
   const {b,hero,z:[a,c,d]}=arena([11],[9],[10,24]);
+  hero.stamina=100; // Preserve the original combat example.
   function respond(expected) {
     firstEnemy(b);
     for (const [i,zombie] of [c,d].entries()) {
@@ -354,11 +365,12 @@ test('old v3 saves start with fresh reserves, malformed reserves are rejected',(
   const {b}=arena([11]);
   b.endTurn();
   const legacy=createSave(b,camera);
+  delete legacy.missionId;
   legacy.units=legacy.units.map(({name,hp,position})=>({name,hp,position}));
   const loaded=restoreSave(legacy,4).battle;
   assert.equal(loaded.active.name,'Raul');
-  assert.deepEqual(loaded.units.slice(0,3).map(u=>[u.stamina,u.actions]),[[100,0],[90,3],[100,0]]);
-  for (const invalid of [{red:-1},{yellow:100},{stamina:91},{defense:'free'}]) {
+  assert.deepEqual(loaded.units.slice(0,3).map(u=>[u.stamina,u.actions]),[[200,0],[190,3],[200,0]]);
+  for (const invalid of [{red:-1},{yellow:100},{stamina:191},{defense:'free'}]) {
     const data=createSave(loaded,camera);
     Object.assign(data.units[1],invalid);
     assert.throws(()=>restoreSave(data,4));
@@ -374,7 +386,7 @@ test('normal and weak can be chained, and a blocked push can still finish a targ
   assert.equal(attack(b,c,'shove').attack.displacement.length,0);
   assert.equal(c.hp,0);
   assert.equal(b.actions,0);
-  assert.equal(b.active.stamina,15);
+  assert.equal(b.active.stamina,115);
 });
 
 test('a follow-up counter uses 35 without consuming the next survivor turn',()=>{

@@ -66,11 +66,13 @@ export function showChoices(battle, enabled, select) {
   movement.replaceChildren();
   attacks.replaceChildren();
   if (enabled) {
-    for (const {count,cost} of battle.moveOptions) {
-      const label = '<b>'+count+' AP</b><small>'+cost+' ST</small>';
-      choice(movement,label,count===battle.moveCount,()=>{
-        if (battle.chooseMovement(count)) select('move-'+count);
+    for (const {key,count,cost,segments} of battle.moveOptions) {
+      const label = '<b>'+count+' AP · '+key+'</b><small>'+cost+' ST</small>';
+      const button = choice(movement,label,key===battle.moveKey,()=>{
+        if (battle.chooseMovement(count,key)) select('move-'+key);
       });
+      const names = segments.map(steps => balance.survivor.movement[steps-1].name);
+      button.title = names.join(' + ') + ' · ' + cost + ' ST';
     }
     for (const a of battle.attackOptions) {
       const push = a.push ? ' · ↗'+a.displacement.length+'/'+a.push : '';

@@ -13,7 +13,8 @@ import { platform } from './bootstrap.js';
 import { unlockAudio, playImpact, playStep } from './src/audio/impact.js';
 import { setWindActive, cycleWind } from './src/audio/environment/wind/wind.js';
 import { opening } from './src/rendering/opening.js';
-import { Battle, tiles, tileAt, bonusPackId, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
+import { missions, meadow, escape } from './src/core/missions.js';
+import { Battle, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
 import { Field, zoomLevels, pinchStep } from './src/rendering/field.js';
 import { survivor, zombieSprite } from './src/art/index.js';
 
@@ -122,6 +123,20 @@ function resetBoardInput() {
   canvas.style.cursor = 'grab';
 }
 let selectedCount = initialZombieCount;
+let selectedMission = escape;
+
+function selectMission(mission) {
+  selectedMission = mission;
+  byId('mission-name').textContent = mission.name;
+  updateGoal();
+}
+
+function changeMission(direction) {
+  const index = missions.indexOf(selectedMission);
+  selectMission(missions[(index+direction+missions.length)%missions.length]);
+}
+byId('previous-mission').onclick = () => changeMission(-1);
+byId('next-mission').onclick = () => changeMission(1);
 const autoEndDelay = pace.autoEnd;
 let autoEndElapsed = 0;
 
@@ -250,18 +265,23 @@ function showForecast(hit) {
 
 function updateGoal() {
   const alive = battle?.living.filter(u => !u.enemy) ?? [];
-  const exited = alive.filter(u => tiles[u.position].exit).length;
-  const collected = !!battle?.hasPack;
+  const exited = alive.filter(u => battle.tiles[u.position].exit).length;
+  const mission = battle?.mission ?? selectedMission;
+  const needsPack = mission.packId != null;
+  byId('options-pack').hidden = !needsPack;
+  byId('exit-objective').textContent = mission.objective;
+  byId('restart').hidden = !battle;
+  const collected = !needsPack || !!battle?.hasPack;
   const extracted = collected && alive.length > 0 && exited === alive.length;
-  const goal = (battle?.hasBonusPack ? '★ ' : '') +
-    (collected ? 'Reach the exit · ' + exited + '/' + alive.length : 'Grab the backpack');
+  const goal = !needsPack ? mission.objective : (battle?.hasBonusPack ? '★ ' : '') +
+    (collected ? mission.objective + ' · ' + exited + '/' + alive.length : mission.packObjective);
   const caption = byId('wave-count');
   if (caption.textContent !== goal) caption.textContent = goal;
   caption.dataset.phase = collected ? 'exit' : 'pack';
   byId('options-pack').classList.toggle('complete', collected);
   byId('pack-status').textContent = collected ? 'Complete' : 'Pending';
   byId('options-exit').classList.toggle('complete', extracted);
-  byId('exit-status').textContent = extracted ? 'Complete' : collected ? exited + '/' + alive.length : 'Pending';
+  byId('exit-status').textContent = extracted ? 'Complete' : collected && needsPack ? exited + '/' + alive.length : 'Pending';
 }
 
 function refresh(armedChoice = null) {
@@ -279,6 +299,7 @@ function refresh(armedChoice = null) {
     if (armedChoice === key) confirm();
     else refresh(key);
   });
+  byId('warning-hint').hidden = !battle.path || !battle.warnings.includes(battle.target);
   hud.classList.toggle('planning',!!battle.path);
   const selected = battle.target !== null || resting || planningDefense;
   const undo = battle.canUndo && !selected;
@@ -309,13 +330,13 @@ function refresh(armedChoice = null) {
     primary.innerHTML = '<i>' + icon('sword') + '</i>' + (battle.path ? 'Move + ' + (hit.attack?.push ? 'Shove' : 'Attack') : label);
   } else if (battle.active.enemy) {
     primary.textContent = 'Enemy';
-    hint = battle.active.name + (walk ? ' is moving' : ' holds position');
+    hint = battle.emerging.length ? 'Zombies emerging' : battle.active.name + (walk ? ' is moving' : ' holds position');
   } else if (walk) {
     primary.textContent = 'Moving';
     hint = 'On the move…';
   } else if (field.pickup != null) {
     primary.textContent = 'Picking up';
-    hint = battle.position === bonusPackId ? '★ Blue pack recovered' : 'Yellow pack recovered · Head for the exit';
+    hint = battle.position === battle.mission.bonusPackId ? '★ Blue pack recovered' : 'Yellow pack recovered · Head for the exit';
   } else if (planningDefense) {
     primary.textContent = 'Done';
   } else if (resting) {
@@ -325,7 +346,7 @@ function refresh(armedChoice = null) {
     primary.innerHTML = '<i>' + icon('boot') + '</i>Move';
   } else if (battle.canPickUp) {
     primary.textContent = 'Pick Up';
-    hint = (battle.position === bonusPackId ? 'Blue pack' : 'Yellow pack') + ' · 1 AP';
+    hint = (battle.position === battle.mission.bonusPackId ? 'Blue pack' : 'Yellow pack') + ' · 1 AP';
   } else {
     const gain = battle.passRecovery;
     primary.innerHTML = 'End Turn' + (gain ? '<small>+' + gain + ' ST</small>' : '<i>' + icon('next') + '</i>');
@@ -385,11 +406,12 @@ function openBattleMenu(replay = false) {
   dismissMissionBanner(false);
   resetBoardInput();
   const win = replay && battle.outcome === 'Victory';
-  byId('chapter').textContent = replay ? '01   /   Meadow Ridge' : 'The Last Broadcast   /   01';
+  byId('chapter').textContent = replay ? battle.mission.name : 'The Last Broadcast   /   01';
   byId('outcome').textContent = replay ? (win ? 'Mission complete' : 'Mission failed') : 'Meadow Ridge';
   byId('outcome').classList.toggle('defeat', replay && !win);
   byId('summary').textContent = replay
-    ? (win ? 'The supplies made it to camp.' : 'Nobody made it back to camp.')
+    ? (selectedMission === escape ? (win ? 'Finn outran the horde.' : 'The horde caught Finn.') :
+      win ? 'The supplies made it to camp.' : 'Nobody made it back to camp.')
     : 'Dusk is closing in. Finn, Raul and Lia are carrying supplies back to camp along the ridge.';
   const info = byId('mission-info');
   info.replaceChildren();
@@ -398,8 +420,9 @@ function openBattleMenu(replay = false) {
     ['Survivors', humans.filter(u => u.hp).length + '/' + humans.length],
     ['Zombies killed', battle.units.filter(u => u.enemy && !u.hp).length],
     ['Damage taken', humans.reduce((sum,u) => sum + u.maxHp - u.hp,0)],
-    ['Turns', battle.turn], ['Yellow pack', battle.hasPack ? 'Recovered' : 'Left behind'],
-    ['Blue pack', battle.hasBonusPack ? 'Recovered' : 'Left behind'],
+    ['Turns', battle.turn],
+    ...(battle.mission.packId == null ? [] : [['Yellow pack', battle.hasPack ? 'Recovered' : 'Left behind'],
+    ['Blue pack', battle.hasBonusPack ? 'Recovered' : 'Left behind']]),
   ] : [['01', 'Stand on the yellow pack and use Pick Up.'], ['02', 'Reach the exit. Get all living survivors onto the green tiles.'],
     ['★', 'Optional · Recover the blue pack near the bend.']];
   for (const [key,value] of details) {
@@ -418,20 +441,29 @@ function openBattleMenu(replay = false) {
 }
 
 function startGame(count = initialZombieCount) {
-  if (platform.applyUpdate(clampZombieCount(count))) return;
-  showBattle({ battle: new Battle(count), openingScene: true });
+  if (platform.applyUpdate(clampZombieCount(count),selectedMission.id)) return;
+  const next = selectedMission === escape ? Battle.escape() : new Battle(count);
+  showBattle({ battle: next, openingScene: true });
 }
 
 function showBattle({ battle: next, camera, openingScene = false }) {
   dismissMissionBanner(false);
-  arrival = openingScene ? new Arrival() : null;
+  battle = next;
+  selectMission(battle.mission);
+  byId('map-title').textContent = battle.mission.name;
+  canvas.setAttribute('aria-label',battle.mission.name + ' · ' + battle.mission.width + ' by ' + battle.mission.rows);
+  arrival = null;
+  if (openingScene) {
+    arrival = battle.mission.dialogue ? new Briefing(battle.mission.dialogue) : new Arrival();
+  }
   game.classList.toggle('cinematic', !!arrival);
+  game.classList.toggle('overview', !!battle.mission.overview);
   byId('arrival').hidden = !arrival;
   byId('skip-intro').hidden = !arrival;
   byId('speech').hidden = true;
   result.hidden = true;
   clearPanels();
-  battle = next;
+  field.emergence = 0;
   field.ambush = field.pickup = field.cursor = field.hover = null;
   resetVoices(battle.units);
   syncMenuInteractivity();
@@ -447,6 +479,7 @@ function showBattle({ battle: next, camera, openingScene = false }) {
   field.zoomLevel = camera?.zoomLevel ?? pace.zoom;
   field.resize(battle);
   if (camera) field.pan(camera.panX, camera.panY);
+  if (battle.active.enemy && !battle.emerging.length) enemyAction();
   zoomLabel();
   refresh();
   canvas.focus({ preventScroll: true });
@@ -458,8 +491,11 @@ function finishArrival() {
   byId('arrival').hidden = true;
   game.classList.remove('cinematic');
   syncMenuInteractivity();
-  field.centerOn(battle.position);
-  showMissionBanner();
+  if (battle.mission.overview) field.overview();
+  else {
+    field.centerOn(battle.position);
+    showMissionBanner();
+  }
   refresh();
 }
 byId('skip-intro').onclick = finishArrival;
@@ -496,7 +532,7 @@ function animateAmbush(dt) {
   for (const move of rush.moves) {
     const before = Math.floor(move.progress);
     move.progress = Math.min(move.steps.length-1, rush.elapsed*pace.walk);
-    for (let i = before+1; i <= move.progress; i++) playStep(tiles[move.steps[i]], true);
+    for (let i = before+1; i <= move.progress; i++) playStep(battle.tiles[move.steps[i]], true);
     if (move.progress < move.steps.length-1) moving = true;
   }
   if (moving || (!rush.dismissed && rush.elapsed < ambushSpeech.seconds)) return;
@@ -508,13 +544,27 @@ function animateAmbush(dt) {
   canvas.focus({ preventScroll: true });
 }
 
+class Briefing {
+  constructor(lines) {
+    this.lines = lines;
+    this.index = 0;
+  }
+  get line() { return [0,this.lines[this.index]]; }
+  next() { this.index++; }
+  tick() { return this.index < this.lines.length; }
+  pose() { return undefined; }
+}
+
 function arrivalFrame(dt) {
   if (!arrival.tick(dt, (index, id) => {
     const unit = battle.units[index];
-    if (unit) playStep(tiles[id], unit.enemy, index % 2 * .065);
+    if (unit) playStep(battle.tiles[id], unit.enemy, index % 2 * .065);
   })) return finishArrival();
-  const focus = director.focus(arrival.focus(field.positions));
-  field.pan(focus.x, focus.y);
+  if (battle.mission.overview) field.overview();
+  else {
+    const focus = director.focus(arrival.focus(field.positions));
+    field.pan(focus.x, focus.y);
+  }
   const speech = byId('speech');
   speech.hidden = !arrival.line;
   if (arrival.line && byId('line').textContent !== arrival.line[1]) {
@@ -567,7 +617,11 @@ function advance() {
   field.hover = null;
   showOrder();
   director.turn(battle);
-  if (battle.active.enemy && !battle.outcome) enemyAction();
+  if (battle.emerging.length) {
+    field.emergence = 0;
+    addVoices(battle.emerging);
+    if (battle.mission.overview && field.zoomLevel <= 2) field.overview();
+  } else if (battle.active.enemy && !battle.outcome) enemyAction();
 }
 
 function strike() {
@@ -670,7 +724,7 @@ function choose(id) {
   } else if (battle.forecast) cancel();
   else if (occupant) notice(occupant.name + ' · ' + occupant.hp + ' HP' +
     (occupant.enemy ? ' · Out of reach' : ''));
-  else if (tiles[id].object) notice('This tile is blocked');
+  else if (battle.tiles[id].object) notice('This tile is blocked');
   else if (!battle.routes.has(id)) notice('Out of range');
   else if (id === battle.target && !battle.plannedEnemy) confirm();
   else {
@@ -696,7 +750,17 @@ byId('again').onclick = () => { unlockAudio(); startGame(selectedCount); };
 byId('more').onclick = () => setZombieCount(selectedCount + 1);
 byId('less').onclick = () => setZombieCount(selectedCount - 1);
 byId('exit').onclick = returnToTitle;
-byId('play').onclick = () => { unlockAudio(); requestLandscape(); openBattleMenu(); };
+function playMission() {
+  unlockAudio();
+  requestLandscape();
+  if (selectedMission === escape) startGame();
+  else openBattleMenu();
+}
+byId('play').onclick = playMission;
+byId('restart').onclick = () => {
+  options.close();
+  startGame(battle.zombieCount);
+};
 byId('back').onclick = returnToTitle;
 const windButton = byId('wind-test');
 windButton.onclick = async () => {
@@ -845,7 +909,11 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (!battle) {
-    if (event.key === 'Enter' && !event.repeat) { playUI('confirm'); openBattleMenu(); }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      playUI('cursor');
+      changeMission(event.key === 'ArrowLeft' ? -1 : 1);
+    } else if (event.key === 'Enter' && !event.repeat) { playUI('confirm'); playMission(); }
     return;
   }
   if (!canAct()) return;
@@ -856,7 +924,14 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (battle.path && ['1','2','3'].includes(shortcut)) {
-    if (battle.chooseMovement(Number(shortcut))) { playUI('cursor'); refresh(); }
+    const splits = battle.moveOptions.filter(o => o.count === Number(shortcut));
+    const index = splits.findIndex(o => o.key === battle.moveKey);
+    if (splits.length) {
+      const next = splits[(index+1)%splits.length];
+      battle.chooseMovement(next.count,next.key);
+      playUI('cursor');
+      refresh();
+    }
     return;
   }
   if (battle.opponent && ['q','e'].includes(shortcut)) {
@@ -898,8 +973,8 @@ document.addEventListener('keydown', event => {
   } else if (directions[event.key]) {
     event.preventDefault();
     const [dx,dy] = directions[event.key];
-    const origin = tiles[field.cursor ?? battle.plannedEnemy?.position ?? battle.target ?? battle.position];
-    const next = tileAt(origin.x + dx, origin.y + dy);
+    const origin = battle.tiles[field.cursor ?? battle.plannedEnemy?.position ?? battle.target ?? battle.position];
+    const next = battle.tileAt(origin.x + dx, origin.y + dy);
     if (!next) return;
     playUI('cursor');
     clearPanels();
@@ -940,7 +1015,14 @@ function frame(now) {
     field.draw(battle, walk, dt, effect);
     return;
   }
-  if (field.pickup != null) {
+  if (battle.emerging.length) {
+    field.emergence = Math.min(1,field.emergence + dt/.75);
+    if (field.emergence === 1) {
+      battle.emerging = [];
+      enemyAction();
+      refresh();
+    }
+  } else if (field.pickup != null) {
     field.pickup += dt / .52;
     if (field.pickup >= 1) {
       field.pickup = null;
@@ -966,7 +1048,7 @@ function frame(now) {
     const before = Math.floor(walk.progress);
     walk.progress += dt * pace.walk;
     for (let i = before + 1; i <= walk.progress && i < walk.steps.length; i++) {
-      playStep(tiles[walk.steps[i]], battle.active.enemy);
+      playStep(battle.tiles[walk.steps[i]], battle.active.enemy);
     }
     if (walk.progress >= walk.steps.length - 1) {
       const { enemy, key } = walk;
@@ -982,13 +1064,13 @@ function frame(now) {
       }
       refresh();
       if (battle.outcome) openBattleMenu(true);
-      else if (!battle.active.enemy && !battle.hasPack && tiles[battle.position].exit) showMissionBanner(true);
+      else if (battle.mission.packId != null && !battle.active.enemy && !battle.hasPack && battle.tiles[battle.position].exit) showMissionBanner(true);
     }
   } else if (battle.active.enemy && !battle.outcome) {
     enemyDelay -= dt;
     if (enemyDelay <= 0) {
       if (battle.forecast) strike();
-      else advance();
+      else enemyAction();
       refresh();
     }
   } else if (!battle.active.enemy && !battle.outcome && battle.actionsComplete) {
@@ -1009,7 +1091,8 @@ function frame(now) {
   if (result.hidden && !document.hidden) updateVoices(battle, field, walk, dt);
 }
 intro.reset();
-const requestedCount = platform.pendingBattle();
-if (requestedCount !== null) startGame(requestedCount);
+const restart = platform.pendingBattle();
+selectMission(missions.find(m => m.id === restart?.missionId) ?? escape);
+if (restart) startGame(restart.count);
 else saveMenu.autoLoad();
 requestAnimationFrame(frame);

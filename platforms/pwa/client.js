@@ -46,10 +46,10 @@ export function initialize(onRotate, busy) {
   }
 }
 
-export function applyUpdate(count) {
+export function applyUpdate(count,missionId) {
   if (!updateReady) return false;
   if (count !== undefined) {
-    try { sessionStorage.setItem('restart-zombies', String(count)); } catch {}
+    try { sessionStorage.setItem('restart-zombies', JSON.stringify({count,missionId})); } catch {}
   }
   location.reload();
   return true;
@@ -60,7 +60,8 @@ export function pendingBattle() {
     const count = sessionStorage.getItem('restart-zombies');
     if (count !== null) {
       sessionStorage.removeItem('restart-zombies');
-      return Number(count);
+      const restart = JSON.parse(count);
+      return typeof restart === 'number' ? {count:restart,missionId:'meadow-ridge'} : restart;
     }
   } catch {}
   return null;

@@ -20,7 +20,7 @@ test('reload a fresh survivor turn with casualties, camera and current rules', (
   battle.select(battle.routes.keys().next().value);
   const data = createSave(battle, camera);
   assert.deepEqual(Object.keys(data.units[0]), ['name', 'position', 'hp', 'stamina', 'yellow', 'red', 'defense', 'endStamina']);
-  assert.equal(data.units[0].endStamina,100);
+  assert.equal(data.units[0].endStamina,200);
   assert.ok(!('endStamina' in data.units[1]));
   assert.ok(!('endStamina' in data.units[3]));
   const restored = restoreSave(JSON.parse(JSON.stringify(data)), 4);
@@ -62,7 +62,7 @@ test('reject incompatible or invalid files', () => {
     { active: data.units[3].name }, { camera: null }, { units: [] }]) {
     assert.throws(() => restoreSave({ ...data, ...change }, 4));
   }
-  for (const change of [{ hp: 0 }, { hp: 101 }, { endStamina: -1 }, { endStamina: 101 }, { position: tiles.find(t => t.object).id },
+  for (const change of [{ hp: 0 }, { hp: 101 }, { endStamina: -1 }, { endStamina: 201 }, { position: tiles.find(t => t.object).id },
     { position: tiles.length }, { position: data.units[1].position }, { name: 'Unknown' }]) {
     const copy = structuredClone(data);
     Object.assign(copy.units[0], change);

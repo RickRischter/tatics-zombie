@@ -48,7 +48,7 @@ test('a movement order spends actions and can be undone before the next order', 
   battle.move();
   assert.equal(battle.position, destination);
   assert.equal(battle.actions,2);
-  assert.equal(battle.active.stamina,95);
+  assert.equal(battle.active.stamina,195);
   assert.ok(battle.routes.has(start));
   battle.undo();
   assert.equal(battle.position, start);
@@ -68,7 +68,7 @@ test('a movement order spends actions and can be undone before the next order', 
 
 test('pursuit alone respects occupancy and does not apply attack damage', () => {
   const battle = originalBattle();
-  assert.deepEqual(battle.units.slice(0,3).map(u => u.stamina), [100,90,100]);
+  assert.deepEqual(battle.units.slice(0,3).map(u => u.stamina), [200,190,200]);
   for (let i = 0; i < 70; i++) {
     const occupied = new Set(battle.units.map(u => u.position));
     assert.equal(occupied.size, 8);
@@ -157,14 +157,14 @@ test('strike then move through the opened tile, undoing only the move', () => {
   battle.undo();
   assert.equal(battle.position,start);
   assert.equal(battle.actions,2);
-  assert.equal(battle.active.stamina,55);
+  assert.equal(battle.active.stamina,155);
   assert.equal(bob.hp,0);
   assert.equal(battle.move(), undefined);
   assert.equal(battle.strike(), undefined);
   battle.endTurn();
   assert.equal(battle.active.name, 'Raul');
   assert.equal(battle.actions, 3);
-  assert.equal(battle.active.stamina,90);
+  assert.equal(battle.active.stamina,190);
   assert.equal(battle.upcoming(3).name, 'Zombie Carl');
 });
 
@@ -350,7 +350,7 @@ test('walkers detect the closest survivor inside a Euclidean radius of eight', (
   b.position = tileAt(11, 23).id;
   b.beginTurn();
   assert.equal(b.prey.name, 'Raul');
-  assert.equal(b.pursue().at(-1), tileAt(11,22).id);
+  assert.equal(b.pursue().at(-1), tileAt(10,23).id);
 });
 
 test('the pack takes an action and victory needs all living survivors on exits', () => {
@@ -379,7 +379,7 @@ test('the pack takes an action and victory needs all living survivors on exits',
   assert.equal(b.outcome, 'Victory');
 });
 
-test('both sides can cross allies but cannot stop on them or cross opponents', () => {
+test('survivors cross allies while pursuing zombies route around all occupants', () => {
   const b = new Battle(2);
   const [a, friend, , z, other] = b.units;
   const at = x => tileAt(x, 22).id;
@@ -394,7 +394,7 @@ test('both sides can cross allies but cannot stop on them or cross opponents', (
   b.endTurn();
   b.endTurn();
   assert.ok(!b.routes.has(at(7)) && !b.routes.has(at(5)));
-  assert.deepEqual(b.pursue(), [at(8), at(7), at(6)]);
+  assert.deepEqual(b.pursue(), [at(8), tileAt(8,21).id]);
 });
 
 test('the full team and all walkers share a round, including after casualties', () => {
@@ -455,12 +455,14 @@ test('an intermediate step triggers an ambush once and avoids occupied spawn til
   b.position = tileAt(24,22).id;
   b.beginTurn();
   b.select(tileAt(26,22).id);
+  assert.ok(b.chooseMovement(1));
   b.move();
   assert.deepEqual(b.revealed,[]);
   assert.deepEqual(b.pendingAmbushes,[1]);
   assert.equal(b.units.length,12);
   assert.equal(b.actions,2);
   b.select(tileAt(28,22).id);
+  assert.ok(b.chooseMovement(1));
   b.move();
   assert.equal(b.units.length,12);
   assert.equal(b.position,tileAt(28,22).id);

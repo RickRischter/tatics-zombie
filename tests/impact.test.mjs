@@ -52,6 +52,7 @@ test('board controls preview moves and attacks, play one impact and require expl
   };
   try {
     await import('../game.js');
+    get('next-mission').onclick();
     get('play').onclick();
     get('again').onclick();
     frame(0);
@@ -68,8 +69,8 @@ test('board controls preview moves and attacks, play one impact and require expl
     const chooseNormal = () => get('attack-choices').children.find(button=>button.innerHTML.includes('Normal')).onclick();
     chooseNormal();
     assert.equal(current.actions,3);
-    assert.equal(get('st-spent').style.width,'45%');
-    assert.equal(get('st-after').textContent,55);
+    assert.equal(get('st-spent').style.width,'22.5%');
+    assert.equal(get('st-after').textContent,155);
     chooseNormal();
     assert.equal(current.actions,2);
     for (let t = 160; t <= 960; t += 80) frame(t);
@@ -115,9 +116,9 @@ test('board controls preview moves and attacks, play one impact and require expl
     for (let i=0;i<5;i++) key('ArrowRight');
     assert.equal(current.plannedEnemy,walker);
     assert.equal(current.path.length,4);
-    assert.equal(get('attack-choices').childElementCount,4);
-    assert.equal(get('st-spent').style.width,'95%');
-    assert.equal(get('st-after').textContent,5);
+    assert.equal(get('attack-choices').childElementCount,5);
+    assert.equal(get('st-spent').style.width,'37.5%');
+    assert.equal(get('st-after').textContent,125);
     assert.equal(field.cursor,walker.position);
     for (let i=0;i<23;i++) key('ArrowUp');
     assert.equal(field.cursor,tileAt(7,0).id);
@@ -135,7 +136,7 @@ test('board controls preview moves and attacks, play one impact and require expl
     get('skip-intro').onclick();
     t.mock.timers.tick(4500);
     current.units[3].position=tileAt(15,22).id;
-    current.active.stamina=45;
+    current.active.stamina=55;
     current.updateRoutes();
     for (let i=0;i<5;i++) key('ArrowRight');
     const moves=get('move-choices');
@@ -143,12 +144,12 @@ test('board controls preview moves and attacks, play one impact and require expl
     moves.children[0].onclick();
     moves.children[1].onclick();
     assert.equal(current.actions,3);
-    assert.equal(get('st-spent').style.width,'35%');
-    assert.equal(get('st-after').textContent,10);
+    assert.equal(get('st-spent').style.width,'27.5%');
+    assert.equal(get('st-after').textContent,0);
     moves.children[1].onclick();
     assert.equal(current.actions,0);
     assert.equal(current.position,tileAt(7,22).id);
-    assert.equal(current.active.stamina,10);
+    assert.equal(current.active.stamina,0);
 
     // The mission objectives only change after an explicit pickup.
     get('again').onclick();

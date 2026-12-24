@@ -348,3 +348,29 @@ test('desktop and landscape phones show the same horizontal span at all four zoo
     }
   }
 });
+
+test('the same field can switch missions and hit every warning and edge at all zooms',()=>{
+  for (const [width,height] of [[667,320],[1280,720]]) {
+    const {field,battle} = camera(width,height);
+    const escape = Battle.escape();
+    field.zoomLevel = 2;
+    field.resize(escape);
+    assert.equal(field.positions.length,96);
+    for (const tile of escape.tiles) {
+      const {x,y} = field.screenPoint(tile.id);
+      assert.ok(x>0 && x<width && y>0 && y<height);
+    }
+    for (let i=0; i<zoomLevels.length; i++) {
+      field.zoomLevel = i;
+      field.reframe(escape);
+      for (const id of [0,11,84,95,...escape.warnings]) {
+        field.centerOn(id);
+        const {x,y} = field.screenPoint(id);
+        assert.equal(field.hit(x,y,[],escape),id);
+      }
+      field.draw(escape,null,.05,null);
+    }
+    field.resize(battle);
+    assert.equal(field.positions.length,tiles.length);
+  }
+});

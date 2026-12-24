@@ -4,7 +4,6 @@ import { drawTallGrass, grassRevision } from '../art/objects/tall-grass.js';
 import { Butterflies } from "./butterflies.js";
 import { bend, treePose, WindParticles } from './wind.js';
 import { dirtTile, sparseTree, fence, backpack, termiteMound } from '../art/objects/ridge.js';
-import { tiles, size, rows, tileAt, packId, bonusPackId } from '../core/tactics.js';
 import { sweatDrops } from '../core/fatigue.js';
 import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor, drawSweat } from '../art/index.js';
 import { drawValley } from './valley.js';
@@ -40,12 +39,7 @@ export function pinchStep(level, reference, distance) {
 const halfWidth = 28;
 const rise = 10;
 const depth = 25;
-const center = halfWidth * rows + 8;
-const worldWidth = halfWidth * (size + rows) + 16;
 const top = 184;
-const order = [...tiles].sort((a,b) => a.x + a.y - b.x - b.y);
-const sceneryTiles = tiles.filter(t => t.object && t.object !== 'ridge');
-const exits = tiles.filter(t => t.exit);
 const grass = ['#83be48', '#92c94c', '#86c448', '#8fc649', '#9dce50'];
 const soil = [
   ['#855244','#a66244','#c0804c','#e0a055','#66403d'],
@@ -87,7 +81,7 @@ function cliff(ctx, x, y, h, height, random) {
   }
 }
 
-function landscape(tile, h) {
+function landscape(tile, h, tileAt) {
   const canvas = surface(halfWidth * 2, h * 2 + depth + rise * tile.height + 2);
   const ctx = canvas.getContext('2d');
   const x = halfWidth, y = h;
@@ -187,6 +181,12 @@ export class Field {
     };
     this.hover = null;
     this.ghostSprites = new Map();
+    this.cloud = surface(30,18);
+    const layer = this.cloud.getContext('2d');
+    const puffs = [[7,11,6],[15,8,8],[23,11,6]];
+    for (const [x,y,r] of puffs) oval(layer,x,y,r,r-1,'#382e52');
+    for (const [x,y,r] of puffs) oval(layer,x,y,r-2,r-3,'#c8bfe2');
+    for (const [x,y,r] of puffs) oval(layer,x,y-2,r-2,r-4,'#fff9ec');
     this.tick = 0;
     this.termites = new Termites();
     this.particles = new WindParticles();
@@ -198,16 +198,23 @@ export class Field {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     // Steepen the projection on narrow screens to give fingers taller targets.
     this.h = Math.round(clamp(21 - 5 * width / height, 14, 19));
+    const {width:size, rows, tiles, tileAt} = battle.mission;
+    const center = halfWidth * rows + 8;
+    const worldWidth = halfWidth * (size + rows) + 16;
     this.positions = tiles.map(tile => ({
       x: center + (tile.x - tile.y) * halfWidth,
       y: top + (tile.x + tile.y) * this.h - tile.height * rise,
     }));
     this.worldHeight = top + (size + rows - 1) * this.h + depth + 4;
-    if (this.land?.height !== this.worldHeight) {
+    if (this.land?.height !== this.worldHeight || this.mission !== battle.mission) {
+      this.mission = battle.mission;
+      this.order = [...tiles].sort((a,b) => a.x+a.y-b.x-b.y);
+      this.sceneryTiles = tiles.filter(t => t.object && t.object !== 'ridge');
+      this.exits = tiles.filter(t => t.exit);
       this.land = surface(worldWidth, this.worldHeight);
       const cache = new Map();
-      this.columns = order.map(tile => {
-        if (tile.dirt) return landscape(tile, this.h);
+      this.columns = this.order.map(tile => {
+        if (tile.dirt) return landscape(tile, this.h, tileAt);
         const key = [tile.height,tile.tall,tile.object,tile.id%17].join(':');
         if (!cache.has(key)) cache.set(key,landscape(tile,this.h));
         return cache.get(key);
@@ -224,6 +231,12 @@ export class Field {
     const bottomSpace = short ? 49 : width < 801 ? 110 : 89;
     const available = Math.max(height * .60, height - topSpace - bottomSpace);
     this.canvas.width = Math.round(referenceViewWidth / zoomLevels[this.zoomLevel]);
+    if (this.mission.overview) {
+      // Leave room for the top controls, dialogue, and action panel.
+      const usable = Math.max(height*.54, height - (short ? 139 : 195));
+      const fit = Math.max(this.land.width*1.18, (this.worldHeight-top+44)*width/usable);
+      this.canvas.width = Math.round(fit * [1.4,1.18,1,.64][this.zoomLevel]);
+    }
     const scale = width / this.canvas.width;
     this.canvas.height = Math.round(height / scale);
     this.playHeight = available / scale;
@@ -241,8 +254,16 @@ export class Field {
     this.panX = this.panY = 0;
     this.ctx.imageSmoothingEnabled = false;
     this.hover = null;
-    this.centerOn(battle.position);
+    if (this.mission.overview && this.zoomLevel <= 2) this.overview();
+    else this.centerOn(battle.position);
     this.canvas.style.cursor = 'grab';
+  }
+
+  overview() {
+    const mid = (top - 42 + this.worldHeight) / 2;
+    const short = this.canvas.clientHeight < 501;
+    const offset = (short ? 10 : 24) * this.canvas.width / this.canvas.clientWidth;
+    this.pan(0,this.land.height/2 - mid + offset);
   }
 
   centerOn(id) {
@@ -310,7 +331,8 @@ export class Field {
       if (score < distance) { best = unit.position; distance = score; }
     }
     if (best !== null) return best;
-    if (battle) {
+    if (battle?.mission.packId != null) {
+      const {packId, bonusPackId} = battle.mission;
       for (const id of [packId, bonusPackId]) {
         if (id === packId ? battle.hasPack : battle.hasBonusPack) continue;
         const p = this.positions[id];
@@ -319,8 +341,8 @@ export class Field {
       }
     }
     // Match the visible top face, even where a high tile hides a lower one.
-    for (let i = order.length - 1; i >= 0; i--) {
-      const tile = order[i], p = this.positions[tile.id];
+    for (let i = this.order.length - 1; i >= 0; i--) {
+      const tile = this.order[i], p = this.positions[tile.id];
       if (Math.abs(x - p.x) / halfWidth + Math.abs(y - p.y) / this.h <= 1) return tile.id;
     }
     return null;
@@ -338,7 +360,7 @@ export class Field {
     const right = left + this.canvas.width + 360, bottom = top + this.canvas.height + 260;
     this.painted = { left, top, right, bottom };
     ctx.clearRect(left, top, right-left, bottom-top);
-    for (const [index, tile] of order.entries()) {
+    for (const [index, tile] of this.order.entries()) {
       const id = tile.id;
       const { x, y } = this.positions[id];
       if (x + halfWidth < left || x - halfWidth > right ||
@@ -354,7 +376,7 @@ export class Field {
         diamond(ctx,x,y,27,h,'#baff68');
         diamond(ctx,x,y,24,h-2,'#4f8a48');
       }
-      if (this.arrival) continue;
+      if (this.arrival || (tile.exit && battle.target !== id && aim !== id)) continue;
       if (id === aim || (!battle.active.enemy && targets.has(id))) {
         const gold = id === aim && !battle.active.enemy;
         diamond(ctx, x, y, 28, h, '#5a2539');
@@ -395,7 +417,7 @@ export class Field {
     const w = Math.min(this.land.width,this.canvas.width-this.offsetX)-x0;
     const height = Math.min(this.land.height,this.canvas.height-this.offsetY)-y0;
     if (w>0 && height>0) ctx.drawImage(this.land,x0,y0,w,height,x0,y0,w,height);
-    for (const tile of exits) {
+    for (const tile of this.exits) {
       const {x,y} = this.positions[tile.id];
       for (let i=0;i<8;i++) {
         box(ctx,x-8+i*2,y+5-i,4,3,'#243b33');
@@ -404,6 +426,8 @@ export class Field {
       box(ctx,x+4,y-3,4,9,'#cbff74');
       box(ctx,x-5,y-4,13,3,'#cbff74');
     }
+    for (const id of battle.warnings) this.drawCloud(id,1);
+    for (const unit of battle.emerging) this.drawCloud(unit.position,1-this.emergence);
     if (battle.path) {
       let from = this.positions[battle.position];
       for (const id of battle.path) {
@@ -417,6 +441,23 @@ export class Field {
         from = dest;
       }
     }
+  }
+
+  emergence = 0;
+  reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+  drawCloud(id, opacity) {
+    const ctx = this.ctx, {x,y} = this.positions[id];
+    const pulse = this.reducedMotion?.matches ? .65 : .5 + .5*Math.sin(this.tick*2*Math.PI/1.4);
+    ctx.save();
+    ctx.globalAlpha = opacity*.8;
+    for (const dx of [-1,1]) for (const dy of [-1,1]) {
+      for (let i=0;i<12;i++) box(ctx,x+dx*(24-i*2)-1,y+dy*i-1,3,2,'#fff2c3');
+    }
+    oval(ctx,x,y+2,13,4,'#27234180');
+    ctx.globalAlpha = opacity*(.30+.45*pulse);
+    ctx.drawImage(this.cloud,x-15,y-16-Math.round(3*pulse));
+    ctx.restore();
   }
 
   drawMovementStops(battle) {
@@ -463,7 +504,7 @@ export class Field {
     return {
       x: Math.round(a.x + (b.x - a.x) * t),
       y: Math.round(a.y + (b.y - a.y) * t),
-      lift: Math.round(Math.sin(t * Math.PI) * (tiles[walk.steps[frame]].height !== tiles[walk.steps[frame+1]].height ? 7 : 3)),
+      lift: Math.round(Math.sin(t * Math.PI) * (this.mission.tiles[walk.steps[frame]].height !== this.mission.tiles[walk.steps[frame+1]].height ? 7 : 3)),
       step: Math.round(3 * Math.sin(walk.progress * Math.PI)),
       direction: Math.sign(b.x - a.x),
       away: b.y < a.y,
@@ -514,14 +555,15 @@ export class Field {
     }
     const target = this.positions[this.cursor ?? battle.target ?? this.hover];
     const props = [];
-    for (const tile of sceneryTiles) {
+    for (const tile of this.sceneryTiles) {
       const {x,y} = this.positions[tile.id];
       if (x+this.offsetX < -64 || x+this.offsetX > canvas.width+64 ||
           y+this.offsetY < -40 || y+this.offsetY > canvas.height+120) continue;
       props.push({x,y,tile});
     }
-    if (!battle.hasPack) props.push({ ...this.positions[packId], pack: true });
-    if (!battle.hasBonusPack) {
+    const {packId, bonusPackId, tileAt} = battle.mission;
+    if (packId != null && !battle.hasPack) props.push({ ...this.positions[packId], pack: true });
+    if (bonusPackId != null && !battle.hasBonusPack) {
       props.push({ ...this.positions[bonusPackId], pack: true, bonus: true });
     }
     props.push(...actors);
@@ -536,6 +578,7 @@ export class Field {
         continue;
       }
       if (unit) {
+        if (battle.emerging.includes(unit)) ctx.globalAlpha = this.emergence;
         if (victim && unit !== victim && unit !== battle.active) ctx.globalAlpha = .59;
         if (effect && !unit.hp) ctx.globalAlpha = clamp((.89 - effect.progress) * 2.5, 0, 1);
         const direction = prop.direction ?? unit.facing;
@@ -619,7 +662,7 @@ export class Field {
       if (battle.active.enemy) threat(ctx, player, impact);
     } else {
       for (const actor of actors) {
-        if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
+        if (actor.unit.enemy && actor.unit !== battle.active && !battle.emerging.includes(actor.unit)) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
       }
     }
     if (this.ambush) pointer(ctx,player.x,player.y-(sweatDrops(battle.active.endStamina) ? 65 : 49),'#ffd16b');

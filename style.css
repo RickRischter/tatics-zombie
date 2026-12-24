@@ -639,7 +639,7 @@ header { padding-right:calc(var(--button) + clamp(8px,1.4vw,18px)) }
 #hud.preview #planner { width:min(710px,100%) }
 #hud.resolving #planner { width:100% }
 @media(max-height:560px) {
-  #game:has(.preview.planning) header :is(.map-name,.turn) {display:none}
+  #game:has(.preview.planning) header :is(.map-name,.turn,#wind-test) {display:none}
   #game:has(.preview.planning) #back {margin-right:auto}
   .preview.planning #move-choices {
     position:fixed; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
@@ -656,3 +656,30 @@ header { padding-right:calc(var(--button) + clamp(8px,1.4vw,18px)) }
 }
 
 #wind-test { font:12px Ridge,monospace; padding:0 7px; white-space:nowrap }
+
+#mission-picker {
+  display:flex; width:max-content; margin:0 auto 12px; gap:10px;
+  background:#17152df5; color:var(--cream);
+}
+#mission-picker h2 { min-width:10em; font-size:clamp(15px,2.4vh,22px) }
+#mission-picker button { width:var(--button); color:var(--gold); font-size:20px }
+#previous-mission i { transform:scaleX(-1) }
+#warning-hint { background:#241934f5; color:#ffe895; padding:5px 12px; font-size:13px }
+#move-choices { width:min(620px,96vw) }
+#move-choices button { min-width:0 }
+@media(max-height:560px) {
+  #mission-picker { margin-bottom:7px }
+  #mission-picker button { height:38px }
+  .preview.planning #move-choices { width:min(62vw,570px); left:46% }
+  #move-choices b { font-size:clamp(9px,1.6vw,12px) }
+}
+
+#restart { width:100%; height:38px; color:var(--gold) }
+@media(max-width:650px) {
+  .map-name { display:none }
+  #back { margin-right:auto }
+}
+@media(max-height:500px) {
+  .overview #hud:not(.preview) #hint { bottom:100%; font-size:11px }
+  .overview #hud:not(.preview) #hint:empty { display:none }
+}

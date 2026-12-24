@@ -1,9 +1,11 @@
 import { balance, capacity, maxActions } from './fatigue.js';
-import { ambush } from './meadow-ridge.js';
-import { Battle, survivors, maxZombieCount, tiles } from './tactics.js';
+import { meadow, escape, missions } from './missions.js';
+import { Battle, maxZombieCount } from './tactics.js';
 
 export function canSave(battle) {
-  return Boolean(battle && !battle.outcome && !battle.active.enemy && battle.actions === maxActions(battle.active));
+  if (!battle || battle.outcome || !battle.active.hp) return false;
+  if (battle.active.enemy) return battle.mission === escape;
+  return battle.actions === maxActions(battle.active);
 }
 
 export function createSave(battle, field) {
@@ -11,11 +13,23 @@ export function createSave(battle, field) {
   const { zoomLevel, panX, panY } = field;
   return {
     saveVersion: 1,
-    map: 'meadow-ridge',
-    mapVersion: 3,
+    missionId: battle.mission.id,
+    map: battle.mission.id,
+    mapVersion: battle.mission.version,
+    ...(battle.mission === escape && {
+      wave: {
+        turn: battle.waveTurn,
+        arrivals: [...battle.arrivals],
+        emerging: battle.emerging.length,
+        phase: battle.active.enemy ? 'enemy' : 'planning',
+        actions: battle.actions,
+        lastTarget: battle.active.lastTarget?.name ?? null,
+      },
+    }),
     revealed: [...battle.revealed],
-    hasPack: battle.hasPack,
-    hasBonusPack: battle.hasBonusPack,
+    ...(battle.mission.packId != null && {
+      hasPack: battle.hasPack, hasBonusPack: battle.hasBonusPack,
+    }),
     turn: battle.turn,
     active: battle.active.name,
     units: battle.units.map(({ name, position, hp, enemy, stamina, yellow, red, defense, endStamina }) => ({
@@ -27,14 +41,28 @@ export function createSave(battle, field) {
 }
 
 export function restoreSave(data, zoomCount) {
-  if (data?.saveVersion !== 1 || data.map !== 'meadow-ridge' || data.mapVersion !== 3) {
+  const mission = missions.find(m => m.id === (data?.missionId ?? meadow.id));
+  if (!mission || data?.saveVersion !== 1 || (data.map != null && data.map !== mission.id) ||
+      data.mapVersion !== mission.version) {
     throw new Error('Incompatible save or map version.');
   }
-  const { units, turn, active, camera, revealed } = data;
+  const { tiles, survivors, ambush } = mission;
+  const { units, turn, active, camera, revealed, wave } = data;
   if (!Array.isArray(revealed) || new Set(revealed).size !== revealed.length ||
       revealed.some(i => !Number.isInteger(i) || !ambush[i])) throw new Error('Invalid ambush data.');
-  const extras = revealed.reduce((n,i) => n + ambush[i].length, 0);
-  if (typeof data.hasPack !== 'boolean' ||
+  if (mission === escape && (!Array.isArray(wave?.arrivals) ||
+      wave.arrivals.some(id => !mission.warnings.includes(id)) ||
+      new Set(wave.arrivals).size !== wave.arrivals.length ||
+      !Number.isInteger(wave.turn) || wave.turn < 0 || wave.turn > turn ||
+      (wave.arrivals.length < mission.warnings.length && wave.turn < turn-1) ||
+      (wave.turn === 0 && wave.arrivals.length) ||
+      !Number.isInteger(wave.emerging) || wave.emerging < 0 || wave.emerging > wave.arrivals.length ||
+      (wave.emerging && wave.turn !== turn) ||
+      units?.length !== survivors.length + mission.deployment.length + wave.arrivals.length)) {
+    throw new Error('Invalid wave state.');
+  }
+  const extras = mission === escape ? wave.arrivals.length : revealed.reduce((n,i) => n + ambush[i].length, 0);
+  if ((mission.packId != null && typeof data.hasPack !== 'boolean') ||
       (data.hasBonusPack !== undefined && typeof data.hasBonusPack !== 'boolean') ||
       !Array.isArray(units) || units.length - extras <= survivors.length ||
       units.length - extras > survivors.length + maxZombieCount || !Number.isSafeInteger(turn) || turn < 1 ||
@@ -44,7 +72,12 @@ export function restoreSave(data, zoomCount) {
   }
 
   // Rebuild the roster from current game rules, keeping its turn order and base stats.
-  const battle = new Battle(units.length - survivors.length - extras, () => 0);
+  const battle = new Battle(units.length - survivors.length - extras, () => 0, mission);
+  if (mission === escape) {
+    battle.waveTurn = wave.turn;
+    for (const id of wave.arrivals) battle.spawnAt(id);
+    if (wave.emerging) battle.emerging = battle.units.slice(-wave.emerging);
+  }
   for (const index of revealed) battle.reveal(index);
   const occupied = new Set();
   for (const [i, unit] of battle.units.entries()) {
@@ -74,11 +107,28 @@ export function restoreSave(data, zoomCount) {
       }
     }
   }
-  battle.hasPack = data.hasPack;
+  battle.hasPack = data.hasPack ?? false;
   battle.hasBonusPack = data.hasBonusPack ?? false;
   battle.turn = turn;
   battle.active = battle.living.find(unit => unit.name === active);
-  if (!battle.active || battle.active.enemy || battle.outcome) throw new Error('Expected a playable turn.');
+  if (!battle.active || battle.outcome || (battle.active.enemy && mission !== escape)) {
+    throw new Error('Expected a playable turn.');
+  }
   battle.beginTurn();
+  if (mission === escape) {
+    // The ordered roster plus its active cursor identifies all completed
+    // activations. Only the current zombie can have a partial action budget.
+    const enemy = battle.active.enemy;
+    if (wave.phase !== (enemy ? 'enemy' : 'planning') ||
+        !Number.isInteger(wave.actions) || wave.actions < 0 || wave.actions > battle.actions ||
+        (!enemy && (wave.actions !== battle.actions || wave.turn >= turn)) ||
+        (wave.emerging && (battle.emerging[0] !== battle.active || wave.actions !== battle.actions)) ||
+        (wave.lastTarget != null && (!enemy || wave.lastTarget !== battle.units[0].name))) {
+      throw new Error('Invalid wave activation.');
+    }
+    battle.active.actions = wave.actions;
+    if (wave.lastTarget) battle.active.lastTarget = battle.units[0];
+    battle.updateRoutes();
+  }
   return { battle, camera };
 }

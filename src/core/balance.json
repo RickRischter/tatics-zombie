@@ -1,8 +1,13 @@
 {
   "survivor": {
-    "hp": 100, "actions": 3, "capacity": 100, "recovery": 45,
+    "hp": 100, "actions": 3, "capacity": 200, "recovery": 45,
     "yellowPerRound": 1, "initialRed": { "Raul": 10 },
-    "maxSteps": 5, "moveFactor": 5, "rest": [15, 5, 0],
+    "movement": [
+      { "name": "Step", "cost": 5 },
+      { "name": "Walk", "cost": 15 },
+      { "name": "Fast Walk", "cost": 45 },
+      { "name": "Run", "cost": 90 }
+    ], "rest": [15, 5, 0],
     "sweatThresholds": [45, 30, 15],
     "defaultDefense": "full", "defaultAttack": "normal"
   },

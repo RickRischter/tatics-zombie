@@ -15,15 +15,19 @@
     <canvas id="cemetery" aria-label="A zombie roaming a cemetery at sunset"></canvas>
     <h1>TATICS <span>ZOMBIE</span></h1>
     <footer>
-      <p>Tap anywhere to move the zombie</p>
+      <div id="mission-picker" class="panel" role="group" aria-label="Select mission">
+        <button id="previous-mission" aria-label="Previous mission"><i data-icon="arrow"></i></button>
+        <h2 id="mission-name" aria-live="polite">Finn's Escape</h2>
+        <button id="next-mission" aria-label="Next mission"><i data-icon="arrow"></i></button>
+      </div>
       <button id="play" class="action"><i data-icon="play"></i>Play</button>
     </footer>
   </main>
   <main id="game" hidden>
     <canvas id="sky" aria-hidden="true"></canvas>
-    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a sixty-four by thirty-two hillside road" aria-describedby="controls"></canvas>
-    <p id="controls" class="sr-only">Explore any tile with the arrow keys. Choose a blue tile to move. Tap again or press Enter to move. Tap a red target or press A to aim. Press A to switch targets. Tap the same target again, or press Strike or Enter to attack. Spend three actions on movement, attacks, rest or pickup. Set a defense before ending your turn. Tap the same move or attack option twice to confirm. Escape cancels. Space ends your turn and spends unused actions resting. Drag the board at any zoom level. Pinch with two fingers or use the zoom button to switch between four zoom levels.</p>
-    <section id="arrival" hidden aria-label="Arrival at Meadow Ridge">
+    <canvas id="field" tabindex="0" aria-label="Mission board" aria-describedby="controls"></canvas>
+    <p id="controls" class="sr-only">Explore any tile with the arrow keys. Choose a blue tile to move. Tap again or press Enter to move. Tap a red target or press A to aim. Press A to switch targets. Tap the same target again, or press Strike or Enter to attack. Spend three actions on movement, attacks or rest. Set a defense before ending your turn. Tap the same move or attack option twice to confirm. Escape cancels. Space ends your turn and spends unused actions resting. Drag the board at any zoom level. Pinch with two fingers or use the zoom button to switch between four zoom levels.</p>
+    <section id="arrival" hidden aria-label="Mission introduction">
       <button id="skip-intro">Skip <i data-icon="next"></i></button>
       <button id="speech" class="panel" hidden aria-live="polite">
         <canvas id="speaker" width="29" height="29" aria-hidden="true"></canvas>
@@ -35,7 +39,7 @@
     <div id="damage" aria-hidden="true" hidden></div>
     <header>
       <button id="back" class="square" aria-label="Return to title" title="Return to title"><i data-icon="back"></i></button>
-      <div class="map-name"><h2>Meadow Ridge</h2></div>
+      <div class="map-name"><h2 id="map-title"></h2></div>
       <div class="turn panel">
         <i data-icon="sun"></i><div class="turn-details"><span id="turn">Turn 01</span>
           <span id="wave-count" aria-live="polite">Grab the backpack</span></div>
@@ -46,6 +50,7 @@
     <aside id="order" aria-label="Turn order" aria-live="polite"></aside>
     <div id="hud">
       <div id="planner" hidden>
+        <div id="warning-hint" role="status" hidden>Zombie arrival after your turn.</div>
         <div id="move-choices" class="choices" hidden></div>
         <div id="attack-choices" class="choices" hidden></div>
         <div id="target-line" class="panel" hidden>
@@ -105,9 +110,10 @@
         <h3 id="objectives-title">Mission objectives</h3>
         <ol class="objective-list">
           <li id="options-pack">Grab the backpack <small id="pack-status">Pending</small></li>
-          <li id="options-exit">Reach the exit <small id="exit-status">Pending</small></li>
+          <li id="options-exit"><span id="exit-objective">Reach the exit</span> <small id="exit-status">Pending</small></li>
         </ol>
       </section>
+      <button id="restart" hidden>Restart Mission</button>
       <div id="slot"></div>
       <div class="menu-row">
         <button id="save">Quick Save <kbd>F6</kbd></button>
@@ -195,7 +201,7 @@
         <dl>
           <dt>Arrows</dt><dd>Explore the whole board. Aim at an enemy to preview a move and attack.</dd>
           <dt>A</dt><dd>Aim at a nearby enemy or cycle targets.</dd>
-          <dt>1 / 2 / 3</dt><dd>Choose how many actions to spend moving.</dd>
+          <dt>1 / 2 / 3</dt><dd>Select an AP budget. Repeat to cycle splits.</dd>
           <dt>Q / E</dt><dd>Cycle affordable attacks and shoves.</dd>
           <dt>R / D</dt><dd>Preview Rest or open the defensive plan.</dd>
           <dt>Enter</dt><dd>Confirm a move, strike or pickup. With nothing selected, end the turn.</dd>

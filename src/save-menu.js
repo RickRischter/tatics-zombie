@@ -57,8 +57,8 @@ export function setupSaveMenu({ getBattle, field, resetInput, resume, notice }) 
     byId('slot').textContent = 'Quick save · Empty';
     if (saved) {
       try {
-        const { turn, active } = decode(saved).battle;
-        byId('slot').textContent = 'Meadow Ridge · Turn ' + turn + ' · ' + active.name;
+        const { turn, active, mission } = decode(saved).battle;
+        byId('slot').textContent = mission.name + ' · Turn ' + turn + ' · ' + active.name;
       } catch {
         byId('slot').textContent = 'Incompatible quick save';
       }
@@ -88,10 +88,11 @@ export function setupSaveMenu({ getBattle, field, resetInput, resume, notice }) 
     resume(restored);
     notice(imported ? 'Imported · Quick save unchanged' : 'Loaded turn ' + restored.battle.turn);
   }
-  function download(saved = read(slotKey), name = 'meadow-ridge') {
+  function download(saved = read(slotKey), name) {
     if (!saved) return open('Save a turn before exporting.');
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([saved], { type: 'application/json' }));
+    name ??= JSON.parse(saved).missionId ?? 'meadow-ridge';
     link.download = name.replace(/[^\p{L}\p{N} _-]/gu, '_') + '.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);

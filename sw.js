@@ -1,5 +1,5 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v42';
+const current = prefix + 'v43';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
   './192.png', './512.png', './game.js', './bootstrap.js', './platforms/pwa/client.js',
@@ -15,7 +15,7 @@ const assets = [
   './src/audio/footsteps/steps.js', './src/audio/footsteps/steps.json',
   './src/audio/impact.js', './src/audio/environment/wind/wind.js', './src/audio/environment/wind/wind-processor.js', './src/audio/environment/wind/wind.json',
   './src/core/balance.json', './src/core/fatigue.js', './src/commands.js',
-  './src/core/tactics.js', './src/core/meadow-ridge.js',
+  './src/core/tactics.js', './src/core/missions.js', './src/core/meadow-ridge.js',
   './src/art/objects/ridge.js', './src/rendering/arrival.js',
   './src/core/library.js', './src/rendering/minimap.js', './src/saved-games.js',
   './src/core/save.js', './src/save-menu.js',
