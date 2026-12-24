@@ -3,6 +3,7 @@
     "hp": 100, "actions": 3, "capacity": 100, "recovery": 45,
     "yellowPerRound": 1, "initialRed": { "Raul": 10 },
     "maxSteps": 5, "moveFactor": 5, "rest": [15, 5, 0],
+    "sweatThresholds": [45, 30, 15],
     "defaultDefense": "full", "defaultAttack": "normal"
   },
   "zombie": { "hp": 40, "actions": 2, "steps": 1, "damage": [15, 25] },

@@ -135,6 +135,7 @@ export class Battle {
 
   beginTurn() {
     this.active.actions = maxActions(this.active);
+    if (!this.active.enemy) this.active.endStamina = null;
     this.active.lastTarget = null;
     this.undoState = null;
     this.pendingAmbushes = [];
@@ -485,7 +486,11 @@ export class Battle {
   endTurn({ pauseForAmbush = false } = {}) {
     if (this.outcome) return;
     // Resolve unused AP at the final position before a pending ambush changes adjacency.
-    if (!this.active.enemy) this.active.stamina += this.passRecovery;
+    if (!this.active.enemy) {
+      this.active.stamina += this.passRecovery;
+      // Reactions can spend more stamina before the next personal turn.
+      this.active.endStamina = this.active.stamina;
+    }
     this.active.actions = 0;
     if (this.pendingAmbushes.length) {
       this.undoState = null;

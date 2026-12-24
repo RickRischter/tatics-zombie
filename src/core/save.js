@@ -18,8 +18,9 @@ export function createSave(battle, field) {
     hasBonusPack: battle.hasBonusPack,
     turn: battle.turn,
     active: battle.active.name,
-    units: battle.units.map(({ name, position, hp, enemy, stamina, yellow, red, defense }) => ({
+    units: battle.units.map(({ name, position, hp, enemy, stamina, yellow, red, defense, endStamina }) => ({
       name, position, hp, ...(!enemy && { stamina, yellow, red, defense }),
+      ...(endStamina != null && { endStamina }),
     })),
     camera: { zoomLevel, panX, panY },
   };
@@ -63,6 +64,14 @@ export function restoreSave(data, zoomCount) {
           yellow+red > balance.survivor.capacity || stamina > capacity({yellow,red}) ||
           !balance.fallback.includes(defense)) throw new Error('Invalid stamina or defensive plan.');
       Object.assign(unit,{ stamina,yellow,red,defense });
+      const { endStamina } = units[i];
+      if (endStamina != null) {
+        // The previous turn can predate the latest increase in yellow fatigue.
+        if (!Number.isSafeInteger(endStamina) || endStamina < 0 || endStamina > balance.survivor.capacity-red) {
+          throw new Error('Invalid end-of-turn stamina.');
+        }
+        unit.endStamina = endStamina;
+      }
     }
   }
   battle.hasPack = data.hasPack;

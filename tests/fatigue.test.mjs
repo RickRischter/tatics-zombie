@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle, tileAt, tiles } from '../src/core/tactics.js';
-import { capacity, moveCost, movementOptions, recover, reaction } from '../src/core/fatigue.js';
+import { capacity, moveCost, movementOptions, recover, reaction, sweatDrops } from '../src/core/fatigue.js';
 import { canSave, createSave, restoreSave } from '../src/core/save.js';
 
 const at = (x,y=23) => tileAt(x,y).id;
@@ -185,6 +185,29 @@ test('movement stops follow the selected partition and only feasible options are
   b.select(enemy.position);
   assert.equal(b.forecast,null);
   assert.deepEqual(b.movementStops,[]);
+});
+
+test('sweat records the end of a personal turn after resting and survives saves and reactions',()=>{
+  assert.deepEqual([undefined,null,46,45,31,30,16,15,0].map(sweatDrops),[0,0,0,1,1,2,2,3,3]);
+  const {b,hero}=arena([11]);
+  hero.stamina=25;
+  hero.actions=2;
+  b.endTurn();
+  assert.equal(hero.endStamina,35);
+  const snapshot=createSave(b,camera);
+  const loaded=restoreSave(snapshot,4).battle;
+  const finn=loaded.units[0];
+  assert.equal(finn.endStamina,35);
+  loaded.endTurn();
+  loaded.endTurn();
+  attack(loaded,finn);
+  assert.equal(finn.stamina,25);
+  assert.equal(sweatDrops(finn.endStamina),1);
+  loaded.endTurn();
+  assert.equal(loaded.active,finn);
+  assert.equal(sweatDrops(finn.endStamina),0);
+  delete snapshot.units[0].endStamina;
+  assert.equal(sweatDrops(restoreSave(snapshot,4).battle.units[0].endStamina),0);
 });
 
 test('three rests at zero yield 45 and next turn starts at 90',()=>{

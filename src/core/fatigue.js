@@ -5,6 +5,11 @@ const { survivor, zombie, defenses, fallback } = balance;
 export const capacity = unit => Math.max(0, survivor.capacity - unit.yellow - unit.red);
 export const maxActions = unit => unit.enemy ? zombie.actions : survivor.actions;
 
+export function sweatDrops(endStamina) {
+  if (endStamina == null) return 0;
+  return survivor.sweatThresholds.filter(limit => endStamina <= limit).length;
+}
+
 export function freshReserve(name) {
   const red = survivor.initialRed[name] ?? 0;
   return { red, yellow: 0, stamina: survivor.capacity - red, defense: survivor.defaultDefense };

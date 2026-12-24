@@ -1,6 +1,28 @@
 import { box, sprite } from '../pixels.js';
 
 const ink = '#211936';
+const sweat = [
+  '....k....',
+  '...kck...',
+  '...kck...',
+  '..kccbk..',
+  '..kwcbk..',
+  '.kwccbbk.',
+  'kwccbbbbk',
+  'kwccbbbbk',
+  'kcbbbbbdk',
+  '.kbbbbdk.',
+  '..kdddk..',
+  '...kkk...',
+];
+const sweatColors = { k:ink, w:'#ffffff', c:'#8cffff', b:'#28c5ff', d:'#2673ce' };
+
+export function drawSweat(ctx, x, y, drops) {
+  for (let i=0; i<drops; i++) {
+    sprite(ctx,x-4+(2*i-drops+1)*5,y,sweat,sweatColors);
+  }
+}
+
 const heroColors = {
   k: ink, h: '#593042', b: '#994733', c: '#d17739', g: '#ffba59',
   s: '#df8551', f: '#ffc181', l: '#ffe2a6', w: '#fff6d7', o: '#fa883f',

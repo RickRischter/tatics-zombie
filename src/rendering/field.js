@@ -5,7 +5,8 @@ import { Butterflies } from "./butterflies.js";
 import { bend, treePose, WindParticles } from './wind.js';
 import { dirtTile, sparseTree, fence, backpack, termiteMound } from '../art/objects/ridge.js';
 import { tiles, size, rows, tileAt, packId, bonusPackId } from '../core/tactics.js';
-import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from '../art/index.js';
+import { sweatDrops } from '../core/fatigue.js';
+import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor, drawSweat } from '../art/index.js';
 import { drawValley } from './valley.js';
 
 // Keep the two original levels and add a wider overview and close-up.
@@ -598,6 +599,19 @@ export class Field {
       ctx.restore();
       return;
     }
+    for (const actor of actors) {
+      const {unit,x,y} = actor;
+      if (unit.enemy || !unit.hp) continue;
+      const drops = sweatDrops(unit.endStamina);
+      if (!drops) continue;
+      // Move beside the head if another unit stands directly behind this one.
+      const offset = 16 + drops*5;
+      const spots = [[x,y-54],[x+offset,y-41],[x-offset,y-41]];
+      const [left,top] = spots.find(([cx,cy]) => !actors.some(other =>
+        other !== actor && Math.abs(other.x-cx)<offset && other.y>cy && other.y-40<cy+12
+      )) ?? spots[0];
+      drawSweat(ctx,left,top,drops);
+    }
     if (effect) {
       drawStrike(ctx, actors.find(a => a.unit === battle.active), impact, effect, pose.reach);
     } else if (victim) {
@@ -608,7 +622,7 @@ export class Field {
         if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
       }
     }
-    if (this.ambush) pointer(ctx,player.x,player.y-49,'#ffd16b');
+    if (this.ambush) pointer(ctx,player.x,player.y-(sweatDrops(battle.active.endStamina) ? 65 : 49),'#ffd16b');
     else if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
       pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
     }
