@@ -11,7 +11,7 @@ import { Arrival } from './src/rendering/arrival.js';
 import { setupSaveMenu } from './src/save-menu.js';
 import { platform } from './bootstrap.js';
 import { unlockAudio, playImpact, playStep } from './src/audio/impact.js';
-import { setWindActive } from './src/audio/environment/wind/wind.js';
+import { setWindActive, cycleWind } from './src/audio/environment/wind/wind.js';
 import { opening } from './src/rendering/opening.js';
 import { Battle, tiles, tileAt, bonusPackId, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
 import { Field, zoomLevels, pinchStep } from './src/rendering/field.js';
@@ -698,6 +698,19 @@ byId('less').onclick = () => setZombieCount(selectedCount - 1);
 byId('exit').onclick = returnToTitle;
 byId('play').onclick = () => { unlockAudio(); requestLandscape(); openBattleMenu(); };
 byId('back').onclick = returnToTitle;
+const windButton = byId('wind-test');
+windButton.onclick = async () => {
+  unlockAudio();
+  windButton.disabled = true;
+  try {
+    windButton.textContent = 'Wind · ' + await cycleWind();
+  } catch (error) {
+    notice('Could not load wind recording');
+    console.warn(error);
+  } finally {
+    windButton.disabled = false;
+  }
+};
 byId('zoom').onclick = () => {
   resetBoardInput();
   director.reset();

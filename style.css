@@ -654,3 +654,5 @@ header { padding-right:calc(var(--button) + clamp(8px,1.4vw,18px)) }
   #planner #target-line { min-height:20px }
   #target-caption {padding:4px 8px}
 }
+
+#wind-test { font:12px Ridge,monospace; padding:0 7px; white-space:nowrap }
