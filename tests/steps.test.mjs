@@ -19,10 +19,10 @@ test('all 18 step combinations produce finite, bounded sounds', async () => {
   }
 });
 
-test('intro emits one contact per traversed tile, including both flankers', () => {
+test('intro emits one contact per traversed tile, for all three survivors', () => {
   const arrival = new Arrival();
-  const count = [0,0,0,0];
+  const count = [0,0,0];
   const step = (index, id) => { assert.ok(tiles[id]); count[index]++; };
   while (arrival.tick(.037, step)) {}
-  assert.deepEqual(count, [4,4,5,5]);
+  assert.deepEqual(count, [2,3,2]);
 });

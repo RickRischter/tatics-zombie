@@ -1,0 +1,23 @@
+{
+  "survivor": {
+    "hp": 100, "actions": 3, "capacity": 100, "recovery": 45,
+    "yellowPerRound": 1, "initialRed": { "Raul": 10 },
+    "maxSteps": 5, "moveFactor": 5, "rest": [15, 5, 0],
+    "defaultDefense": "full", "defaultAttack": "normal"
+  },
+  "zombie": { "hp": 40, "actions": 2, "steps": 1, "damage": [15, 25] },
+  "attacks": {
+    "precise": { "name": "Precise", "minimum": 75, "cost": 50, "damage": 50, "push": 0 },
+    "normal": { "name": "Normal", "minimum": 45, "cost": 45, "damage": 30, "push": 0 },
+    "weak": { "name": "Weak", "minimum": 30, "cost": 30, "damage": 10, "push": 0 },
+    "shove": { "name": "Shove", "minimum": 10, "cost": 10, "damage": 5, "push": 1 },
+    "strong": { "name": "Strong Shove", "minimum": 20, "cost": 20, "damage": 0, "push": 2 }
+  },
+  "fallback": ["counter", "full", "partial", "none"],
+  "defenses": {
+    "counter": { "name": "Counterattack", "minimum": 45, "cost": [25,35], "loss": [0,0], "counter": 20 },
+    "full": { "name": "Full Defense", "cost": [10,15], "loss": [0,0] },
+    "partial": { "name": "Partial Defense", "cost": [5,10], "loss": [5,10] },
+    "none": { "name": "No Defense", "cost": [0,0] }
+  }
+}

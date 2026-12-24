@@ -36,7 +36,7 @@ test('two termites keep separate clocks and travel between fixed stops', t => {
 });
 
 test('weapon selection, forced zombie attacks and timed contact use the same attack preset', () => {
-  const attacks = [chooseAttack({name:'Finn'}),chooseAttack({name:'Ivy'})];
+  const attacks = [chooseAttack({name:'Finn'}),chooseAttack({name:'Lia'})];
   for (const biteChance of [1,0]) {
     configureAnimations({...defaults,biteChance});
     attacks.push(chooseAttack({enemy:true}));

@@ -10,7 +10,7 @@ bootstrap.js selects the browser adapter over HTTP(S) and the desktop adapter fo
 | src/core | Combat rules and board state |
 | src/art | Pixel primitives, characters and scenery |
 | src/rendering | Camera, terrain, animations and backgrounds |
-| src/audio | One synthesized impact cue, with folders reserved for samples and music |
+| src/audio | Wind, footsteps, walker voices, combat and interface effects |
 | platforms/pwa | Browser lifecycle and mobile orientation |
 | platforms/electron | Desktop host and renderer adapter |
 | docs/zombie_tactics_design.txt | Design notes and future work |
@@ -22,11 +22,13 @@ Keep sw.js at the root for full application scope. Update its asset list and cac
 
 ## Meadow Ridge
 
-See [mission notes and tuning guide](docs/meadow_ridge/design.md) and [scenario settings](src/core/meadow-ridge.js). Start a new mission for the opening sequence. Press Escape to skip it. Walk over the backpack and bring all living survivors to the marked road exits. The 32 × 16 map uses map version 2. Older 16 × 16 saves can still be exported from Saved Games.
+See [mission notes and tuning guide](docs/meadow_ridge/design.md) and [scenario settings](src/core/meadow-ridge.js). Start a new mission for the opening sequence. Press Escape to skip it. Stand on the yellow pack, use Pick Up and bring all living survivors to the four green exits. The 64 × 32 board uses map version 3. Earlier saves remain exportable but require the original map to play.
+
+Survivors have three actions per turn. Choose a movement budget with 1–3, cycle attacks with Q/E, preview Rest with R and set a defensive plan with D. See [fatigue and combat](docs/meadow_ridge/design.md#fatigue-and-combat-prototype) and [balance settings](src/core/balance.json).
 
 ## Saved games
 
-Open ☰ on the title screen or in battle. Save at the start of a survivor’s turn, before moving or attacking. Loading restores the turn and camera. Facing, selections and action progress reset. Unit stats come from the current game rules.
+Open ☰ on the title screen or in battle. Save at the start of a survivor’s turn, before spending actions. Loading restores the turn, camera, stamina, fatigue and defensive plans. Facing, selections and action progress reset. Unit stats come from the current game rules.
 
 - **Quick Save** (F6) and **Quick Load** (F9) use one independent slot. Shift+F6 exports it. Shift+F9 plays a JSON file directly without changing any slots.
 - **Saved Games** → **New Save** stores a named scenario. Select an entry to inspect its board, load, rename, export, overwrite or delete it. Green pawns are survivors, red circles are zombies and grey squares are obstacles. Overwrite and Delete require confirmation.

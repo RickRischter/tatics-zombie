@@ -43,12 +43,12 @@ test('map uses one block style, a checkerboard and only living pieces', () => {
     beginPath() {}, fill() {},
   };
   const battle = new Battle(2);
-  battle.units[2].hp = 0;
+  battle.units[3].hp = 0;
   drawMinimap({ getContext: () => ctx }, battle);
   assert.equal(cells.length, tiles.length);
-  assert.equal(new Set(cells).size, 2);
-  assert.deepEqual(obstacles, tiles.filter(t => t.object).map(t => [t.x*16+3, t.y*16+3, '#ada8c2']));
-  const tile = tiles[battle.units[3].position];
+  assert.equal(new Set(cells).size, 5);
+  assert.deepEqual(obstacles, tiles.filter(t => t.object && t.object !== 'ridge').map(t => [t.x*16+3, t.y*16+3, '#ada8c2']));
+  const tile = tiles[battle.units[4].position];
   assert.deepEqual(zombies, [[tile.x*16+8, tile.y*16+8]]);
 });
 
@@ -95,6 +95,7 @@ test('named save workflow, startup selection and JSON import preserve Quick Save
   submit();
   assert.equal(startupSlot(localStorage), key);
   assert.equal(ui['startup-slot'].children[1].textContent, 'Practice 2');
+  while (battle.turn === 1) battle.endTurn();
   battle.endTurn();
   click('overwrite-game');
   assert.equal(JSON.parse(localStorage.getItem(key)).turn, 1);
@@ -102,7 +103,7 @@ test('named save workflow, startup selection and JSON import preserve Quick Save
   assert.equal(JSON.parse(localStorage.getItem(key)).turn, 2);
   battle = null;
   menu.autoLoad();
-  assert.equal(battle.active.name, 'Ivy');
+  assert.equal(battle.active.name, 'Raul');
   click('menu');
   click('show-games');
   click('delete-game');

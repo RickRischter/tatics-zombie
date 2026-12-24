@@ -38,14 +38,18 @@ export function stopVoices() {
 export function resetVoices(units) {
   stopVoices();
   profiles.clear();
+  addVoices(units);
+  wait = 1.5;
+  reload = 0;
+}
+
+export function addVoices(units) {
   for (const unit of units) {
-    if (!unit.enemy) continue;
+    if (!unit.enemy || profiles.has(unit)) continue;
     const profile = { take: Math.floor(Math.random()*4) };
     assign(profile);
     profiles.set(unit, profile);
   }
-  wait = 1.5;
-  reload = 0;
 }
 
 // Falling groan, rising whine, double grunt and a long, breaking rasp.
@@ -98,7 +102,8 @@ export function updateVoices(battle, field, walk, dt) {
   wait -= dt;
   const audible = [];
   for (const [unit, profile] of profiles) {
-    const pos = walk && battle.active === unit ? field.playerPose(battle, walk) : field.positions[unit.position];
+    const motion = battle.active === unit ? walk : field.ambush?.moves.find(move => move.unit === unit);
+    const pos = motion ? field.walkPose(unit, motion) : field.positions[unit.position];
     const x = pos.x + field.offsetX - field.canvas.width/2;
     const y = pos.y + field.offsetY - field.canvas.height/2;
     const level = unit.hp ? Math.max(0,1-Math.hypot(x,y)/settings.radiusPx) : 0;

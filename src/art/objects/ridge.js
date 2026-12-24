@@ -1,20 +1,21 @@
 import { surface, sprite, box, oval, randomSequence } from '../pixels.js';
 
 // Sample both shoulders in world coordinates so grass crosses tile boundaries.
-export function dirtTile(ctx, tile, h, random, road) {
+export function dirtTile(ctx, tile, h, random, neighbors) {
   const colors = ['#ac593c','#c46b42','#d47e48','#e39253','#eda760','#f7c17c'];
-  const center = (road[0]+road[1]+1)/2;
+  const [west,east,north,south] = neighbors;
   for (let dy = -h; dy < h; dy++) {
     const width = Math.round(28 * (1 - Math.abs(dy + .5) / h));
     for (let dx = -width; dx < width; dx++) {
       const x = (dx + .5) / 28, y = (dy + .5) / h;
       const along = tile.x + (y + x + 1) / 2;
       const across = tile.y + (y - x + 1) / 2;
-      const rough = .055*Math.sin(along*8) + .04*Math.sin(along*15) + random()*.12;
-      const bank = road[0]+.36+.33*Math.sin(along*1.15)+.22*Math.cos(along*2.4);
-      const pasture = road[1]+.87+.64*Math.sin(along*.96-2)+.24*Math.cos(along*2.2);
-      const edge = Math.min(across-bank,pasture-across) - rough;
-      const rut = Math.abs(Math.abs(across-center + .16*Math.sin(along*1.4)) - .94);
+      const u = along - tile.x, v = across - tile.y;
+      const rough = .13 + .075*Math.sin(along*8+across*5) + .055*Math.sin(across*14-along*4) + random()*.09;
+      const edge = Math.min(west?1:u,east?1:1-u,north?1:v,south?1:1-v) - rough;
+      // The ruts follow a quarter circle into the uphill stretch.
+      const distance = Math.hypot(Math.max(0,along-49), Math.max(0,across-17));
+      const rut = Math.abs(Math.abs(distance - 7 + .14*Math.sin((along+across)*1.4)) - .94);
       const patch = Math.sin(along*3 + across) + Math.sin(across*9 + along);
       let tone = 2.6 + patch*.38 + random()*.9 - (rut < .115 ? 1.3 : 0);
       if (edge < .25) tone -= (.25 - edge) * 7;
@@ -78,15 +79,17 @@ export function fence(ctx,x,y,next,seed) {
   if (next) {
     for (const strand of [7,13]) {
       if (strand===13 && seed%3===0) continue;
-      for (let i=0;i<=28;i++) {
-        const t=i/28;
+      const length = Math.max(28, Math.abs(next.x-x));
+      for (let i=0;i<=length;i++) {
+        const t=i/length;
+        const px=x+(next.x-x)*t;
         const py=y+(next.y-y)*t-strand+3*Math.sin(t*Math.PI);
-        box(ctx,x+i,py-1,1,3,'#384055');
-        box(ctx,x+i,py,1,1,i%6===0 ? '#afbdce' : '#f4fcff');
+        box(ctx,px,py-1,1,3,'#384055');
+        box(ctx,px,py,1,1,i%6===0 ? '#afbdce' : '#f4fcff');
         if (i===10 || i===21) {
-          box(ctx,x+i-1,py-2,2,5,'#455069');
-          box(ctx,x+i-1,py-2,1,2,'#ffffff');
-          box(ctx,x+i,py,1,3,'#d6efff');
+          box(ctx,px-1,py-2,2,5,'#455069');
+          box(ctx,px-1,py-2,1,2,'#ffffff');
+          box(ctx,px,py,1,3,'#d6efff');
         }
       }
     }
@@ -106,7 +109,7 @@ export function backpack(ctx,x,y,bonus=false) {
     k:'#201e32', d:'#3a3442', l:'#7b8090', w:'#f8f5db',
     ...(bonus ? { h:'#92d8ff', b:'#4193e5', m:'#3857a4', s:'#24356b',
       r:'#ffb28d', t:'#eb4c50', u:'#8d2941' } :
-      { h:'#ffcb72', b:'#ff8635', m:'#da4d25', s:'#933138',
+      { h:'#fff493', b:'#ffda32', m:'#e89b19', s:'#945021',
         r:'#edffae', t:'#b6d577', u:'#608646' }),
   };
   oval(ctx,x,y,15,5,'#27183170');

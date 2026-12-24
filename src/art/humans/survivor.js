@@ -65,13 +65,70 @@ const backpack = [
   '......kkknnnnnnk......',
 ];
 
-const ivyColors = {
+const liaColors = {
   ...heroColors, h: '#272344', b: '#433870', c: '#65569b', g: '#ad97de',
   r: '#24e6d5', d: '#177481', o: '#bbffec', j: '#337c76', a: '#57b5a4',
 };
 
-export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tick = 0, ivy = false) {
-  const colors = ivy ? ivyColors : heroColors;
+// Raul wears a faded canvas hat and a heavy ochre work coat.
+const raulColors = {
+  ...heroColors, h:'#32232a', b:'#55373a', c:'#99653b', g:'#ffc57a',
+  r:'#d69130', d:'#93442d', o:'#ffdf76', j:'#565637', a:'#ac9a51',
+  s:'#ac5838', f:'#db8752', l:'#ffbc7a',
+};
+const hat = [
+  '......kkkkkkkkkk......',
+  '....kkgggccccccck.....',
+  '....kgccccccbcccbk....',
+  '...kgccccccccccbbk....',
+  '...kbbhhhhhhhhhhhk....',
+  '...khhhhhhhhhhhhbk....',
+  '.kkggggggggccccccckkk.',
+  'kggccccccccccccccbbcck',
+  'kbbbbbbbbbbbbbbbbbbbbk',
+  '.kkkkkkkkkkkkkkkkkkkk.',
+];
+const beard = [
+  '..khhhhbhhfssshfsfhk..',
+  '..khhkkhhffllffffffk..',
+  '...hkffkhffkkffffkkk..',
+  '...hksfkhffkkffffkkk..',
+  '....kkhbhfffssffsfhk..',
+  '.....khbhbbhhhhhhhbk..',
+  '.....kkhbhhhffsshhk...',
+  '......khbhbhhhhhbhk...',
+  '.......khhhhhhhhhk....',
+  '........kkkkkkkkk.....',
+];
+const ponytail = [
+  '...kkkkkk..',
+  '..kccbbbhk.',
+  '.kcbbbhhhhk',
+  '.kbbhhhhhkk',
+  '.kbhhhkkk..',
+  'kcbhhk.....',
+  'kcbhhk.....',
+  'kbbbhhk....',
+  '.kbbbhhk...',
+  '..kkbhhk...',
+  '....kkk....',
+];
+const fringe = [
+  '........kkkkkkk.......',
+  '......kkcccccbbkk.....',
+  '....kkccggccbbbbbk....',
+  '...kccggcccbccbbbhk...',
+  '..kccccccccbbcbbbbhk..',
+  '..kccbbbbbbhhbbbhbhk..',
+  '.kcbbbcbhhhhhbbhbbhk..',
+  '.kbbbbhhhhhbbhffhbhk..',
+  '.kbbhhhhhhbbhffffhhk..',
+  '..khhhhhbbhhffffffhk..',
+];
+
+export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tick = 0, name = 'Finn') {
+  const raul = name === 'Raul', lia = name === 'Lia';
+  const colors = raul ? raulColors : lia ? liaColors : heroColors;
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.scale(direction, 1);
@@ -87,11 +144,23 @@ export function survivor(ctx, x, y, direction = 1, away = false, stride = 0, tic
   }
   ctx.translate(0, Math.round(Math.sin(tick * 3) * .7) - (Math.abs(stride) > 1 ? 1 : 0));
   const flutter = Math.round(Math.sin(tick * 5));
-  rect(-13,-28,8,4,'k'); rect(-16,-28 + flutter,5,3,'k');
-  rect(-12,-27,6,2,'d'); rect(-15,-27 + flutter,5,1,'r');
-  rect(-11,-27,4,5,'k'); rect(-10,-26,2,4,'r');
-  sprite(ctx, -11, -36, hair, colors);
-  sprite(ctx, -11, -26, away ? backHair : face, colors);
-  sprite(ctx, -11, -19, away ? backpack : jacket, colors);
+  if (lia) {
+    sprite(ctx,-17,-32 + flutter,ponytail,colors);
+    rect(-11,-30,3,5,'r');
+    rect(-10,-29,1,3,'o');
+  } else if (raul) {
+    ctx.translate(0,-2);
+    rect(-9,-18,18,10,'k');
+    rect(-8,-17,16,6,'j');
+  } else {
+    rect(-13,-28,8,4,'k'); rect(-16,-28 + flutter,5,3,'k');
+    rect(-12,-27,6,2,'d'); rect(-15,-27 + flutter,5,1,'r');
+    rect(-11,-27,4,5,'k'); rect(-10,-26,2,4,'r');
+  }
+  if (raul) sprite(ctx, -11, -19, away ? backpack : jacket, colors);
+  sprite(ctx, -11, -26, away ? backHair : raul ? beard : face, colors);
+  sprite(ctx, -11, -36, raul ? hat : lia ? fringe : hair, colors);
+  if (!raul) sprite(ctx, -11, -19, away ? backpack : jacket, colors);
+  if (lia && !away) rect(-5,-21,2,2,'y');
   ctx.restore();
 }

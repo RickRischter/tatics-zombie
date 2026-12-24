@@ -43,3 +43,9 @@ The center of the camera is the listener. Panning follows horizontal screen posi
 Tune [moans.json](zombies/moans.json) on localhost. Volume and radius apply to existing voices. The interval range controls the next random delay between calls. Each zombie gets one of four call shapes plus a pitch in Hz, roughness, duration multiplier and vowel resonance multiplier. Each pair gives the minimum and maximum. Change those ranges before starting or loading a mission to hear a new cast. No voice data is serialized.
 
 Butterflies spawn independently of debris and wind strength. In [motion.json](environment/wind/motion.json), butterflyCount limits the swarm. butterflyLifeSeconds and butterflySpawnSeconds set the minimum and maximum lifetime and spawn interval for new butterflies. They share particleFadeSeconds with drifting debris. butterflyWindPxPerSec controls the initial push from a gust. Butterflies compensate for sustained wind and stay on screen until their lifetime expires.
+
+## Interface effects
+
+The two original Sound effects in [ui](ui/) have their silent padding trimmed. Board selections and arrow navigation play cursor.wav. Buttons and committed actions play confirm.wav. Both use the shared audio context and decode once on demand.
+
+Edit [ui.json](ui/ui.json) to set each gain between 0 and 1. On localhost the next interaction checks for edits, at most once per second. The following interaction uses the new mix. No background polling runs while the interface is idle.

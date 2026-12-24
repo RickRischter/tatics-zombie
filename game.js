@@ -1,16 +1,19 @@
+import { balance } from './src/core/fatigue.js';
+import { showResources, showPlans, showStaminaPreview, showChoices } from './src/commands.js';
+import { playUI } from './src/audio/ui/ui.js';
 import { chooseAttack, setAnimationsActive } from './src/rendering/animations.js';
 import { TacticalCamera, setCameraActive, contact } from './src/rendering/camera.js';
 import { setGrassActive } from './src/art/objects/tall-grass.js';
-import { resetVoices, updateVoices, stopVoices } from './src/audio/zombies/moans.js';
+import { addVoices, resetVoices, updateVoices, stopVoices } from './src/audio/zombies/moans.js';
 import { setStepsActive } from './src/audio/footsteps/steps.js';
-import { pace } from './src/core/meadow-ridge.js';
+import { pace, ambushSpeech } from './src/core/meadow-ridge.js';
 import { Arrival } from './src/rendering/arrival.js';
 import { setupSaveMenu } from './src/save-menu.js';
 import { platform } from './bootstrap.js';
 import { unlockAudio, playImpact, playStep } from './src/audio/impact.js';
 import { setWindActive } from './src/audio/environment/wind/wind.js';
 import { opening } from './src/rendering/opening.js';
-import { Battle, tiles, tileAt, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
+import { Battle, tiles, tileAt, bonusPackId, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
 import { Field, zoomLevels, pinchStep } from './src/rendering/field.js';
 import { survivor, zombieSprite } from './src/art/index.js';
 
@@ -44,13 +47,13 @@ function icon(name) {
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 function drawPortrait(canvas, unit) {
   const portrait = canvas.getContext('2d');
-  const ivy = unit === battle.units[1];
-  portrait.fillStyle = unit.enemy ? '#88465a' : ivy ? '#7862a2' : '#54819a';
+  const lia = unit.name === 'Lia';
+  portrait.fillStyle = unit.enemy ? '#88465a' : lia ? '#7862a2' : '#54819a';
   portrait.fillRect(0, 0, 29, 29);
-  portrait.fillStyle = unit.enemy ? '#512e48' : ivy ? '#45316a' : '#315372';
+  portrait.fillStyle = unit.enemy ? '#512e48' : lia ? '#45316a' : '#315372';
   for (let i = 0; i < 29; i++) portrait.fillRect(0, 28 - i, i, 1);
   if (unit.enemy) return zombieSprite(portrait, 14, 38, 1, 0, 0, true);
-  survivor(portrait, 14, 38, 1, false, 0, 0, ivy);
+  survivor(portrait, 14, 38, 1, false, 0, 0, unit.name);
 }
 
 function showOrder() {
@@ -60,21 +63,19 @@ function showOrder() {
   order.replaceChildren();
   const count = Math.min(3, battle.living.length);
   for (let i = 0; i < count; i++) {
-    const unit = battle.upcoming(i);
+    const unit = battle.upcoming(i + Number(!battle.active.hp));
     const entry = document.createElement('div');
     entry.className = 'panel';
-    const label = i === 0 ? 'Now' : i === 1 ? 'Next' : 'T' + (battle.turn + i);
+    const label = i === 0 ? 'Now' : i === 1 ? 'Next' : 'Later';
     entry.innerHTML = '<canvas width="29" height="29"></canvas><div><small>' + label + '</small>' + unit.name.replace('Zombie ', '') + '</div>';
     drawPortrait(entry.firstChild, unit);
     order.append(entry);
   }
   drawPortrait(byId('portrait'), battle.active);
-  byId('name').textContent = battle.active.name;
-  byId('speed').textContent = battle.active.speed;
-  byId('hp').textContent = battle.active.hp;
+  showResources(battle.active);
 }
 
-let arrival = null;
+let arrival = null, resting = false, planningDefense = false;
 let battle = null, walk = null, effect = null, press = null, hintTimer, previousTime;
 const options = byId('options');
 const missionBanner = byId('mission-banner');
@@ -139,6 +140,10 @@ function syncScene() {
 document.addEventListener('visibilitychange', syncScene);
 // Auto-loaded saves can skip the title screen's audio unlock gesture.
 document.addEventListener('click', unlockAudio, { once: true, capture: true });
+document.addEventListener('click', event => {
+  const button = event.target.closest?.('button');
+  if (button && !button.disabled && !button.classList.contains('target-tag')) playUI('confirm');
+}, true);
 function syncMenuInteractivity() {
   const paused = portraitPhone.matches;
   syncScene();
@@ -162,7 +167,7 @@ platform.initialize(syncOrientation, () => Boolean(battle || !result.hidden));
 syncOrientation();
 
 function canAct() {
-  return missionBanner.hidden && !arrival && !portraitPhone.matches && battle && !walk && !effect && !battle.active.enemy && !battle.outcome;
+  return missionBanner.hidden && !arrival && !portraitPhone.matches && battle && !walk && !effect && !field.ambush && field.pickup == null && !battle.active.enemy && !battle.outcome;
 }
 
 function positionTags() {
@@ -190,7 +195,7 @@ function positionTags() {
 
 function showTargets() {
   tags.replaceChildren();
-  if (!canAct() || battle.path) return;
+  if (!canAct() || battle.path || resting || planningDefense) return;
   for (const unit of battle.targets) {
     const tag = document.createElement('button');
     tag.dataset.tile = unit.position;
@@ -207,22 +212,28 @@ function showTargets() {
 function showForecast(hit) {
   const enemy = battle.active.enemy;
   const pending = hit && !effect && !enemy;
-  hud.classList.toggle('preview', !!hit);
+  showStaminaPreview(battle,pending && hit.attack);
+  hud.classList.toggle('preview', !!hit || !byId('stamina-preview').hidden);
   hud.classList.toggle('resolving', !!hit && !pending);
   byId('forecast').hidden = byId('target-line').hidden = !hit;
   if (!hit) return;
   const {target, before, after} = hit;
   const choices = battle.targets;
-  const multiple = pending && choices.length > 1;
+  const multiple = pending && !battle.path && choices.length > 1;
   previousTarget.hidden = nextTarget.hidden = !multiple;
+  byId('target-line').hidden = pending && !multiple;
   let caption;
-  if (effect) caption = after ? battle.active.name + ' hit ' + target.name : target.name + ' defeated';
-  else if (enemy) caption = battle.active.name + ' targets ' + target.name;
-  else {
-    const count = multiple ? '<b>Target ' + (choices.indexOf(target) + 1) + '/' + choices.length + '</b> · ' : '';
-    caption = count + (battle.moved ? 'Strike ends turn' : 'Move after strike');
+  if (enemy) {
+    const d = hit.defense;
+    const reserve = target.stamina - (effect ? 0 : d.cost);
+    caption = (hit.followUp ? 'Follow-up' : 'Attack') + ' · ' + d.name +
+      ' −' + d.cost + ' ST → ' + reserve + ' ST' + (d.counter ? ' · ' + d.counter + ' returned' : '');
+  } else if (effect) {
+    caption = effect.offense.name + ' · ' + battle.actions + ' AP · ' + battle.active.stamina + ' ST left';
+  } else {
+    caption = 'Change target';
   }
-  byId('target-caption').innerHTML = caption;
+  byId('target-caption').textContent = caption;
   drawPortrait(byId('target-portrait'), target);
   byId('target-name').textContent = target.name;
   byId('before').textContent = before;
@@ -232,7 +243,9 @@ function showForecast(hit) {
   byId('remaining').style.width = (after / target.maxHp * 100) + '%';
   byId('loss').style.width = (hit.damage / target.maxHp * 100) + '%';
   byId('power').textContent = hit.damage + ' DMG';
-  byId('accuracy').textContent = effect ? 'HIT' : '100% HIT';
+  const offense = effect ? effect.offense : hit.attack;
+  byId('accuracy').textContent = offense?.push ? 'Push ' + offense.displacement.length + '/' + offense.push :
+    hit.defense ? hit.defense.name : hit.valid ? '100% HIT' : 'Unavailable';
 }
 
 function updateGoal() {
@@ -240,7 +253,8 @@ function updateGoal() {
   const exited = alive.filter(u => tiles[u.position].exit).length;
   const collected = !!battle?.hasPack;
   const extracted = collected && alive.length > 0 && exited === alive.length;
-  const goal = collected ? 'Reach the exit · ' + exited + '/' + alive.length : 'Grab the backpack';
+  const goal = (battle?.hasBonusPack ? '★ ' : '') +
+    (collected ? 'Reach the exit · ' + exited + '/' + alive.length : 'Grab the backpack');
   const caption = byId('wave-count');
   if (caption.textContent !== goal) caption.textContent = goal;
   caption.dataset.phase = collected ? 'exit' : 'pack';
@@ -250,44 +264,100 @@ function updateGoal() {
   byId('exit-status').textContent = extracted ? 'Complete' : collected ? exited + '/' + alive.length : 'Pending';
 }
 
-function refresh() {
+function refresh(armedChoice = null) {
   if (!walk) updateGoal();
+  showResources(battle.active);
   clearTimeout(hintTimer);
-  byId('turn').textContent = 'Turn ' + String(battle.turn).padStart(2, '0');
+  byId('turn').textContent = 'Turn ' + String(battle.turn).padStart(2,'0');
   const hit = effect || battle.forecast;
+  const enabled = canAct() && !battle.actionsComplete;
   showForecast(hit);
   showTargets();
-  primary.disabled = !canAct();
-  secondary.hidden = !canAct() || (!hit && !battle.canUndo && !battle.path);
-  const undo = battle.canUndo && !hit;
+  // Rebuilding the option buttons loses native double-click events. Only a
+  // consecutive tap on the same option confirms, even for the default choice.
+  showChoices(battle,enabled,key=>{
+    if (armedChoice === key) confirm();
+    else refresh(key);
+  });
+  hud.classList.toggle('planning',!!battle.path);
+  const selected = battle.target !== null || resting || planningDefense;
+  const undo = battle.canUndo && !selected;
+  const defend = byId('defend'), rest = byId('rest');
+  defend.hidden = !enabled || !!hit || !!battle.path || resting || planningDefense;
+  rest.hidden = defend.hidden || !battle.restRecovery;
+  byId('defense-plan').hidden = !planningDefense;
+  if (!defend.hidden) {
+    defend.innerHTML = 'Defense<small>'+balance.defenses[battle.active.defense].name+'</small>';
+    rest.innerHTML = 'Rest<small>+' + battle.restRecovery + ' ST</small>';
+    rest.title = battle.adjacent.length + ' adjacent · +' + battle.restRecovery + ' stamina for 1 AP';
+  }
+  if (planningDefense) showPlans(battle.active,key=>{
+    battle.setDefense(key);
+    clearPanels();
+    refresh();
+    canvas.focus({preventScroll:true});
+  });
+  primary.disabled = !enabled || (!!hit && !hit.valid) || (!!battle.path && !battle.movement);
+  primary.hidden = primary.disabled && canAct();
+  secondary.hidden = !canAct() || (!selected && !undo);
   secondary.title = undo ? 'Undo move' : 'Cancel selection';
   secondary.setAttribute('aria-label', secondary.title);
   secondary.innerHTML = hit ? 'Cancel' : '<i>' + icon(undo ? 'undo' : 'cancel') + '</i>';
   let hint = '';
   if (hit) {
-    primary.innerHTML = '<i>' + icon('sword') + '</i>Strike';
+    const label = hit.attack?.push ? 'Shove' : 'Strike';
+    primary.innerHTML = '<i>' + icon('sword') + '</i>' + (battle.path ? 'Move + ' + (hit.attack?.push ? 'Shove' : 'Attack') : label);
   } else if (battle.active.enemy) {
     primary.textContent = 'Enemy';
     hint = battle.active.name + (walk ? ' is moving' : ' holds position');
   } else if (walk) {
     primary.textContent = 'Moving';
     hint = 'On the move…';
-  } else if (battle.plannedEnemy) {
-    primary.innerHTML = '<i>' + icon('sword') + '</i>Move + Attack';
-    hint = battle.path.length + ' steps · Attack ' + battle.plannedEnemy.name + ' · Tap again to confirm';
+  } else if (field.pickup != null) {
+    primary.textContent = 'Picking up';
+    hint = battle.position === bonusPackId ? '★ Blue pack recovered' : 'Yellow pack recovered · Head for the exit';
+  } else if (planningDefense) {
+    primary.textContent = 'Done';
+  } else if (resting) {
+    primary.textContent = 'Rest +' + battle.restRecovery;
+    hint = '1 AP · +' + battle.restRecovery + ' ST · ' + battle.adjacent.length + ' adjacent';
   } else if (battle.path) {
     primary.innerHTML = '<i>' + icon('boot') + '</i>Move';
-    const length = battle.path.length;
-    hint = length + (length === 1 ? ' step' : ' steps') + ' / ' + battle.active.speed + '   ·   Height ' + tiles[battle.target].height;
+  } else if (battle.canPickUp) {
+    primary.textContent = 'Pick Up';
+    hint = (battle.position === bonusPackId ? 'Blue pack' : 'Yellow pack') + ' · 1 AP';
   } else {
-    primary.innerHTML = 'End Turn<i>' + icon('next') + '</i>';
-    if (!battle.outcome && battle.actionsComplete) hint = 'Turn complete. Ending in ' + autoEndDelay + 's…';
-    else if (battle.attacked) hint = battle.routes.size ? 'Strike complete. Move or end turn.' : 'No moves left. End your turn.';
-    else if (battle.targets.length) hint = battle.moved ? 'Tap a red target to attack' : 'Blue to move · Red to attack';
-    else hint = battle.moved ? 'Move complete. End your turn.' : 'Choose a blue tile';
+    const gain = battle.passRecovery;
+    primary.innerHTML = 'End Turn' + (gain ? '<small>+' + gain + ' ST</small>' : '<i>' + icon('next') + '</i>');
+    if (battle.actionsComplete) hint = 'Turn complete';
+    else if (battle.adjacent.length >= 2) hint = 'Surrounded';
+    else if (battle.adjacent.length) hint = '1 adjacent · Keep ST for defense';
+    else if (battle.routes.size) hint = 'Choose a blue tile or a walker';
+    else hint = 'End the turn to rest';
   }
   byId('hint').textContent = hint;
 }
+
+function clearPanels() {
+  resting = planningDefense = false;
+}
+
+function openAction(kind) {
+  if (!canAct() || battle.actionsComplete || (kind === 'rest' && !battle.restRecovery)) return;
+  battle.select(null);
+  field.cursor = null;
+  if (kind === 'rest') {
+    planningDefense = false;
+    resting = !!battle.restRecovery;
+  } else {
+    resting = false;
+    planningDefense = !planningDefense;
+  }
+  refresh();
+  canvas.focus({preventScroll:true});
+}
+byId('defend').onclick = () => openAction('defense');
+byId('rest').onclick = () => openAction('rest');
 
 function notice(text) {
   clearTimeout(hintTimer);
@@ -320,7 +390,7 @@ function openBattleMenu(replay = false) {
   byId('outcome').classList.toggle('defeat', replay && !win);
   byId('summary').textContent = replay
     ? (win ? 'The supplies made it to camp.' : 'Nobody made it back to camp.')
-    : 'Dusk is closing in. Finn and Ivy are carrying supplies back to camp along the ridge.';
+    : 'Dusk is closing in. Finn, Raul and Lia are carrying supplies back to camp along the ridge.';
   const info = byId('mission-info');
   info.replaceChildren();
   const humans = replay ? battle.units.filter(u => !u.enemy) : [];
@@ -328,10 +398,10 @@ function openBattleMenu(replay = false) {
     ['Survivors', humans.filter(u => u.hp).length + '/' + humans.length],
     ['Zombies killed', battle.units.filter(u => u.enemy && !u.hp).length],
     ['Damage taken', humans.reduce((sum,u) => sum + u.maxHp - u.hp,0)],
-    ['Turns', battle.turn], ['Orange pack', battle.hasPack ? 'Recovered' : 'Left behind'],
+    ['Turns', battle.turn], ['Yellow pack', battle.hasPack ? 'Recovered' : 'Left behind'],
     ['Blue pack', battle.hasBonusPack ? 'Recovered' : 'Left behind'],
-  ] : [['01', 'Grab the backpack. Walk over the yellow pack.'], ['02', 'Reach the exit. Get all living survivors onto the green tiles.'],
-    ['★', 'Optional · Collect the blue pack beyond the fence.']];
+  ] : [['01', 'Stand on the yellow pack and use Pick Up.'], ['02', 'Reach the exit. Get all living survivors onto the green tiles.'],
+    ['★', 'Optional · Recover the blue pack near the bend.']];
   for (const [key,value] of details) {
     const label = document.createElement('strong'), detail = document.createElement('span');
     label.textContent = key;
@@ -357,9 +427,12 @@ function showBattle({ battle: next, camera, openingScene = false }) {
   arrival = openingScene ? new Arrival() : null;
   game.classList.toggle('cinematic', !!arrival);
   byId('arrival').hidden = !arrival;
+  byId('skip-intro').hidden = !arrival;
   byId('speech').hidden = true;
   result.hidden = true;
+  clearPanels();
   battle = next;
+  field.ambush = field.pickup = field.cursor = field.hover = null;
   resetVoices(battle.units);
   syncMenuInteractivity();
   damage.hidden = true;
@@ -385,26 +458,68 @@ function finishArrival() {
   byId('arrival').hidden = true;
   game.classList.remove('cinematic');
   syncMenuInteractivity();
-  director.show(battle.position);
+  field.centerOn(battle.position);
   showMissionBanner();
   refresh();
 }
 byId('skip-intro').onclick = finishArrival;
-byId('speech').onclick = () => arrival?.next();
+function advanceDialogue() {
+  if (arrival) arrival.next();
+  else if (field.ambush) field.ambush.dismissed = true;
+}
+byId('speech').onclick = advanceDialogue;
+
+function showDialogue(unit, text) {
+  drawPortrait(byId('speaker'),unit);
+  byId('speaker-name').textContent = unit.name;
+  byId('line').textContent = text;
+  byId('speech').hidden = false;
+}
+
+function startAmbush(moves) {
+  addVoices(moves.map(move => move.unit));
+  director.show(battle.position,true);
+  field.ambush = { moves, elapsed: 0, dismissed: false };
+  for (const move of moves) move.progress = 0;
+  const lines = ambushSpeech.lines;
+  game.classList.add('cinematic');
+  byId('arrival').hidden = false;
+  byId('skip-intro').hidden = true;
+  showDialogue(battle.active, lines[Math.floor(Math.random()*lines.length)]);
+}
+
+// Play the rush between the end of this turn and the next unit’s activation.
+function animateAmbush(dt) {
+  const rush = field.ambush;
+  rush.elapsed += dt;
+  let moving = false;
+  for (const move of rush.moves) {
+    const before = Math.floor(move.progress);
+    move.progress = Math.min(move.steps.length-1, rush.elapsed*pace.walk);
+    for (let i = before+1; i <= move.progress; i++) playStep(tiles[move.steps[i]], true);
+    if (move.progress < move.steps.length-1) moving = true;
+  }
+  if (moving || (!rush.dismissed && rush.elapsed < ambushSpeech.seconds)) return;
+  field.ambush = null;
+  game.classList.remove('cinematic');
+  byId('speech').hidden = byId('arrival').hidden = true;
+  advance();
+  refresh();
+  canvas.focus({ preventScroll: true });
+}
 
 function arrivalFrame(dt) {
   if (!arrival.tick(dt, (index, id) => {
     const unit = battle.units[index];
     if (unit) playStep(tiles[id], unit.enemy, index % 2 * .065);
   })) return finishArrival();
-  field.centerOn(tileAt(5,8).id);
+  const focus = director.focus(arrival.focus(field.positions));
+  field.pan(focus.x, focus.y);
   const speech = byId('speech');
   speech.hidden = !arrival.line;
   if (arrival.line && byId('line').textContent !== arrival.line[1]) {
     const [index,text] = arrival.line;
-    drawPortrait(byId('speaker'),battle.units[index]);
-    byId('speaker-name').textContent = battle.units[index].name;
-    byId('line').textContent = text;
+    showDialogue(battle.units[index],text);
   }
   field.draw(battle,null,dt,null,arrival);
 }
@@ -426,35 +541,45 @@ function returnToTitle() {
 }
 
 let enemyDelay = 0;
-function aimEnemy() {
+function enemyAction() {
+  if (battle.actionsComplete) return advance();
   const target = battle.targets[0];
-  if (target) battle.select(target.position);
-  director.aimEnemy(battle, target);
-  enemyDelay = target ? pace.aim : battle.moved ? pace.afterMove : pace.idle;
+  if (target) {
+    battle.select(target.position);
+    director.aimEnemy(battle,target);
+    enemyDelay = pace.aim;
+    return;
+  }
+  const steps = battle.pursue();
+  if (steps) walk = { steps, progress:0 };
+  else enemyDelay = pace.idle;
 }
 
 function advance() {
+  clearPanels();
+  field.cursor = null;
   autoEndElapsed = 0;
   resetBoardInput();
-  // Dormant walkers spend their turns without pulling the camera off the party.
-  do { battle.endTurn(); } while (battle.active.enemy && !battle.prey && !battle.outcome);
+  do {
+    const moves = battle.endTurn({ pauseForAmbush:true });
+    if (moves) return startAmbush(moves);
+  } while (battle.active.enemy && !battle.prey && !battle.outcome);
   field.hover = null;
   showOrder();
   director.turn(battle);
-  if (battle.active.enemy) {
-    const steps = battle.pursue();
-    walk = steps ? { steps, progress: 0 } : null;
-    if (!walk) aimEnemy();
-  }
+  if (battle.active.enemy && !battle.outcome) enemyAction();
 }
 
 function strike() {
   const hit = battle.strike();
   if (!hit) return;
   const attack = chooseAttack(battle.active);
-  effect = { ...hit, attack, progress: 0, timing: director.strike(battle, hit.target, pace.strike / attack.speed) };
-  damage.innerHTML = '−' + hit.damage + (hit.after ? '' : ' <strong>KO</strong>');
-  if (!hit.after) showOrder();
+  const focal = hit.target.position === hit.impactId ? hit.target : {position:hit.impactId};
+  effect = { ...hit, offense:hit.attack, attack, progress:0, timing:director.strike(battle,focal,pace.strike/attack.speed) };
+  const label = hit.defense?.counter ? 'Counter −' + hit.defense.counter :
+    hit.defense && !hit.damage ? 'Blocked' : hit.attack?.push && !hit.damage ? 'Push ' + hit.attack.displacement.length : '−' + hit.damage;
+  damage.innerHTML = label + (!hit.after || !battle.active.hp ? ' <strong>KO</strong>' : '');
+  if (!hit.after || !battle.active.hp) showOrder();
 }
 
 function finishStrike() {
@@ -462,19 +587,32 @@ function finishStrike() {
   damage.hidden = true;
   if (battle.outcome) {
     openBattleMenu(true);
-  } else if (battle.active.enemy) advance();
+  } else if (battle.active.enemy) enemyAction();
   refresh();
 }
 
 function confirm() {
   if (!canAct()) return;
+  field.cursor = null;
   field.hover = null;
   resetBoardInput();
-  if (battle.forecast) {
-    strike();
+  if (battle.actionsComplete) return;
+  if (planningDefense) clearPanels();
+  else if (resting) {
+    battle.rest();
+    clearPanels();
   } else if (battle.path) {
-    walk = { enemy: battle.plannedEnemy, steps: battle.move(), progress: 0 };
-    director.walk(walk.steps);
+    const enemy = battle.plannedEnemy, key = battle.attackKey;
+    const steps = battle.move();
+    if (steps) {
+      walk = { enemy, key, steps, progress:0 };
+      director.walk(steps);
+    }
+  } else if (battle.forecast) {
+    strike();
+  } else if (battle.pickUp()) {
+    field.pickup = 0;
+    director.show(battle.position);
   } else {
     advance();
   }
@@ -484,7 +622,12 @@ function confirm() {
 
 function cancel() {
   if (!canAct()) return;
-  if (battle.target !== null) battle.select(null);
+  if (resting || planningDefense) clearPanels();
+  else if (field.cursor != null) {
+    field.cursor = null;
+    battle.select(null);
+    director.show(battle.position);
+  } else if (battle.target !== null) battle.select(null);
   else if (battle.canUndo) {
     battle.undo();
     autoEndElapsed = 0;
@@ -497,7 +640,17 @@ function cancel() {
 
 function choose(id) {
   if (!canAct()) return;
+  field.cursor = null;
+  if (resting || planningDefense) { clearPanels(); refresh(); }
   const occupant = battle.living.find(u => u.position === id);
+  const pickup = id === battle.position && battle.canPickUp;
+  const committing = pickup || (id != null && (id === battle.plannedEnemy?.position ||
+    (id === battle.target && !battle.plannedEnemy)));
+  if (id !== null) playUI(committing ? 'confirm' : 'cursor');
+  if (pickup) {
+    battle.select(null);
+    return confirm();
+  }
   if (id === null || id === battle.position) {
     battle.select(null);
     refresh();
@@ -516,8 +669,7 @@ function choose(id) {
     canvas.focus({ preventScroll: true });
   } else if (battle.forecast) cancel();
   else if (occupant) notice(occupant.name + ' · ' + occupant.hp + ' HP' +
-    (occupant.enemy ? battle.attacked ? ' · Already attacked' : ' · Out of reach' : ''));
-  else if (battle.moved) notice('End your turn to move again');
+    (occupant.enemy ? ' · Out of reach' : ''));
   else if (tiles[id].object) notice('This tile is blocked');
   else if (!battle.routes.has(id)) notice('Out of range');
   else if (id === battle.target && !battle.plannedEnemy) confirm();
@@ -529,6 +681,8 @@ function choose(id) {
 
 function cycle(direction) {
   if (!canAct() || !battle.targets.length) return;
+  field.cursor = null;
+  clearPanels();
   battle.cycleTarget(direction);
   director.show(battle.target);
   field.hover = null;
@@ -567,7 +721,7 @@ function pinchGeometry() {
 }
 
 canvas.addEventListener?.('wheel', event => {
-  if (!battle || !result.hidden || !missionBanner.hidden || options.open || portraitPhone.matches || event.ctrlKey || !event.deltaY) return;
+  if (!battle || arrival || !result.hidden || !missionBanner.hidden || options.open || portraitPhone.matches || event.ctrlKey || !event.deltaY) return;
   event.preventDefault();
   const level = Math.max(0, Math.min(zoomLevels.length - 1, field.zoomLevel - Math.sign(event.deltaY)));
   if (level === field.zoomLevel) return;
@@ -646,62 +800,105 @@ document.addEventListener('keydown', event => {
   if (portraitPhone.matches) return;
   if (battle || event.key === 'Enter' || event.key === ' ') unlockAudio();
   if (!missionBanner.hidden) return;
-  if (arrival) {
+  if (arrival || (field.ambush && !options.open)) {
     if (['Escape','Enter',' '].includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) {
-        if (event.key === 'Escape') finishArrival();
-        else arrival.next();
+        playUI('confirm');
+        if (arrival && event.key === 'Escape') finishArrival();
+        else advanceDialogue();
       }
     }
     return;
   }
-  if (result.hidden && saveMenu.handleKey(event)) return;
+  if (result.hidden && saveMenu.handleKey(event)) {
+    if (event.defaultPrevented && !event.repeat) playUI('confirm');
+    return;
+  }
   if (event.target.tagName === 'BUTTON' && ['Enter',' '].includes(event.key)) return;
   if (!result.hidden) {
     if (!battle && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
+      playUI('confirm');
       setZombieCount(selectedCount + (event.key === 'ArrowLeft' ? -1 : 1));
     } else if (event.key === 'Escape') {
       event.preventDefault();
       returnToTitle();
     } else if (event.key === 'Enter' && !event.repeat) {
       event.preventDefault();
+      playUI('confirm');
       startGame(selectedCount);
     }
     return;
   }
   if (!battle) {
-    if (event.key === 'Enter' && !event.repeat) openBattleMenu();
+    if (event.key === 'Enter' && !event.repeat) { playUI('confirm'); openBattleMenu(); }
     return;
   }
   if (!canAct()) return;
   const directions = { ArrowLeft: [-1,0], ArrowUp: [0,-1], ArrowDown: [0,1], ArrowRight: [1,0] };
+  const shortcut = event.key.toLowerCase();
+  if (['r','d'].includes(shortcut) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (!event.repeat) { playUI('cursor'); openAction(shortcut === 'r' ? 'rest' : 'defense'); }
+    return;
+  }
+  if (battle.path && ['1','2','3'].includes(shortcut)) {
+    if (battle.chooseMovement(Number(shortcut))) { playUI('cursor'); refresh(); }
+    return;
+  }
+  if (battle.opponent && ['q','e'].includes(shortcut)) {
+    const options = battle.attackOptions;
+    if (options.length) {
+      const index = options.findIndex(o=>o.key===battle.attackKey);
+      battle.chooseAttack(options[(index+(shortcut==='e'?1:-1)+options.length)%options.length].key);
+      playUI('cursor');
+      refresh();
+    }
+    return;
+  }
   if (event.key === 'Escape') {
-    if (battle.target !== null || battle.canUndo) cancel();
+    if (resting || planningDefense || field.cursor != null || battle.target !== null || battle.canUndo) cancel();
     else returnToTitle();
-  } else if (event.key.toLowerCase() === 'a' || (battle.forecast && directions[event.key])) {
+  } else if (event.key.toLowerCase() === 'a') {
     event.preventDefault();
-    cycle(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
+    if (battle.targets.length) playUI('cursor');
+    cycle(1);
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     if (event.repeat) return;
-    if (event.key === ' ' && battle.forecast) return cancel();
-    if (event.key === ' ' && battle.path) cancel();
+    if (event.key === ' ') {
+      if (battle.forecast || resting || planningDefense) return cancel();
+      playUI('confirm');
+      field.cursor = null;
+      battle.select(null);
+      advance();
+      refresh();
+      return;
+    }
+    if (field.cursor != null && battle.target === null &&
+        !(field.cursor === battle.position && battle.canPickUp)) {
+      const unit = battle.living.find(u => u.position === field.cursor);
+      return notice(unit ? unit.name + ' · ' + unit.hp + ' HP' : 'No action here');
+    }
+    playUI('confirm');
     confirm();
-  } else if (directions[event.key] && !battle.moved) {
+  } else if (directions[event.key]) {
     event.preventDefault();
     const [dx,dy] = directions[event.key];
-    const origin = tiles[battle.target ?? battle.position];
-    let next = tileAt(origin.x + dx, origin.y + dy);
-    while (next && battle.living.some(u => !u.enemy && u !== battle.active && u.position === next.id)) {
-      next = tileAt(next.x + dx, next.y + dy);
+    const origin = tiles[field.cursor ?? battle.plannedEnemy?.position ?? battle.target ?? battle.position];
+    const next = tileAt(origin.x + dx, origin.y + dy);
+    if (!next) return;
+    playUI('cursor');
+    clearPanels();
+    field.cursor = next.id;
+    field.hover = null;
+    battle.select(next.id);
+    if (battle.target === null) {
+      const enemy = battle.living.find(u => u.enemy && u.position === next.id);
+      if (enemy) battle.planStrike(enemy);
     }
-    if (next && (battle.routes.has(next.id) || next.id === battle.position || battle.targets.some(u => u.position === next.id))) {
-      battle.select(next.id);
-      director.show(next.id);
-      refresh();
-    }
+    director.show(next.id);
+    refresh();
   }
 });
 
@@ -730,7 +927,13 @@ function frame(now) {
     field.draw(battle, walk, dt, effect);
     return;
   }
-  if (effect) {
+  if (field.pickup != null) {
+    field.pickup += dt / .52;
+    if (field.pickup >= 1) {
+      field.pickup = null;
+      refresh();
+    }
+  } else if (effect) {
     const previousProgress = effect.progress;
     const timing = effect.timing;
     timing.elapsed += dt;
@@ -739,11 +942,13 @@ function frame(now) {
     if (previousProgress < contact && effect.progress >= contact) playImpact(effect.attack);
     if (timing.elapsed >= timing.end) finishStrike();
     else if (effect.progress >= contact) {
-      const point = field.screenPoint(effect.target.position, 40);
+      const point = field.screenPoint(effect.defense?.counter ? battle.position : effect.impactId, 40);
       damage.hidden = false;
       damage.style.left = Math.max(46, Math.min(canvas.clientWidth - 46, point.x)) + 'px';
       damage.style.top = Math.max(48, point.y - 30 * (effect.progress - .23)) + 'px';
     }
+  } else if (field.ambush) {
+    animateAmbush(dt);
   } else if (walk) {
     const before = Math.floor(walk.progress);
     walk.progress += dt * pace.walk;
@@ -751,18 +956,20 @@ function frame(now) {
       playStep(tiles[walk.steps[i]], battle.active.enemy);
     }
     if (walk.progress >= walk.steps.length - 1) {
-      const enemy = walk.enemy;
+      const { enemy, key } = walk;
       walk = null;
-      if (battle.active.enemy) aimEnemy();
-      else if (enemy && !battle.outcome && battle.targets.includes(enemy)) {
+      battle.updateRoutes();
+      if (battle.active.enemy) {
+        enemyAction();
+        refresh();
+        return;
+      } else if (enemy && !battle.outcome && battle.targets.includes(enemy)) {
         battle.select(enemy.position);
-        strike();
+        if (battle.chooseAttack(key)) strike();
       }
       refresh();
       if (battle.outcome) openBattleMenu(true);
       else if (!battle.active.enemy && !battle.hasPack && tiles[battle.position].exit) showMissionBanner(true);
-      else if (battle.hasBonusPack && !battle.hadBonusPack) notice('★ Optional objective complete · Blue pack recovered');
-      else if (battle.hasPack && !battle.hadPack) notice('Pack recovered · Follow the road to the green exits');
     }
   } else if (battle.active.enemy && !battle.outcome) {
     enemyDelay -= dt;

@@ -1,12 +1,59 @@
-// Zero-based [x, y]. X increases toward camp.
-// Y increases downhill. Each height level is 10 pixels.
-export const width = 32;
-export const elevations = [8,8,7,7,6,6, 2,2,2,2, 2,1,1,1,0,0];
-export const rows = elevations.length;
-export const road = [6, 9]; // First and last road rows
-export const pack = [8, 8];
-export const bonusPack = [15, 12]; // Optional, beyond the fence in the pasture
-export const exitX = 31;
+import { balance } from './fatigue.js';
+
+// One character per pixel of meadow-ridge-v3.png, zero-based [x,y].
+// ^ impassable slope, # obstacle, . grass, R road, E extraction
+// H survivor, Z visible walker, A hidden walker
+export const layout = [
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^............EEEE......',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^............RRRR......',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^............RRRR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^..#.#.#.....RRRR#....#',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^........#...RRRR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.#...#......RRRR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^..#.#..#.#.RRRR..#...',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^..###......#RRZR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.......#...RRRR#...#.',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.............RRRR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.....#..#..#..RRRR#.....',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...#.........##RRRR...#..',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.^.....#....##...RRRR......',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^......#....#.#.#...RRRR......',
+  '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^..^...#....#....#.....RRRR##....',
+  '.....^^.......^^^^^^^....^.^^..A....#........A.......#RZRR#.....',
+  '.......A...........^.A..#.....##...#....#.#...#...#..RRRRR#.#...',
+  '..#..#..#.#..#...#...#.....##...##..#..#A.#.........RRRRRR......',
+  '......#....A.#........#..#........A..........##.#..RRRRRR....#..',
+  '.#......##..#.#..A.#...#.A.........#.##..#..#.....RRRRRR#.......',
+  '..#.#..#.......#.....#........#..#....#..........RRRRRR##.......',
+  '....R#....#..#...#...........#................#.RRRRRRR....#..#.',
+  'RRHRRRRRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRZRRRRRRRRRRRRRRRR..........',
+  'RRRH#RRRRRRRRRZRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRRRRRRZRR...........',
+  'RRHR#RRRRRRRRRRR#RRRRRRRRRRZRRRRRRRRRRRRRRRRRRRRRRRR#...........',
+  'RRRR.RRRRRRRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRRRRRRRRRR###....#..#...',
+  '####..#####RR#####..###..####.##..######..#####.###.............',
+  '............#.........#.......#.................................',
+  '...................#.............#.............#......#.........',
+  '#.........#...Z..........#...#..Z.......#.......Z...............',
+  '.......#.......#....................#.#...................#.....',
+  '.#..#.............#.....#...#......#.........#...#..............',
+];
+export const rows = layout.length;
+export const width = layout[0].length;
+export const idAt = ([x,y]) => y * width + x;
+export const pack = [25,23];
+export const bonusPack = [54,22];
+export const bend = [52,21];
+export const ambushRadius = 3;
+export const ambushSteps = 2;
+export const ambushSpeech = {
+  seconds: 2.4,
+  lines: [
+    "Walkers! They’re coming out of the trees!",
+    "Watch our backs! There’s more behind us!",
+    "They’re closing in! Stay together!",
+    "Where did they come from? Keep moving!",
+  ],
+};
 export const detectionRadius = 8;
 export const pace = {
   autoEnd: 0.3,        // Seconds after actions finish
@@ -17,38 +64,59 @@ export const pace = {
   idle: 0.36,
   zoom: 2,             // Index from 0 to 3
 };
-export const walker = { speed: 2, hp: 40, power: 10 };
-export const party = [
-  { name: 'Finn', speed: 4, hp: 100, power: 20, at: [4,7] },
-  { name: 'Ivy',  speed: 5, hp: 100, power: 20, at: [4,8] },
-];
+export const walker = { hp: balance.zombie.hp };
 
-// Flankers arrive first. Keep their entry columns clear.
-export const ambush = [
-  { fromY: 0, at: [5,5] },
-  { fromY: 15, at: [6,10] },
-];
-export const ahead = [[10,5],[12,11],[16,8],[20,6],[24,9],[28,7]];
-export const obstacles = {
-  tree: [[1,3],[8,1],[14,3],[19,0],[23,3],[28,1],[30,4],
-    [0,13],[4,15],[10,13],[15,14],[19,12],[24,15],[29,13]],
-  sparse: [[0,5],[3,1],[7,4],[12,2],[16,5],[18,3],[22,1],[26,4],[31,2],
-    [2,11],[8,12],[13,15],[16,11],[21,14],[26,12],[31,14]],
-  rock: [[2,4],[6,2],[13,5],[17,1],[21,4],[25,2],[29,5],
-    [1,15],[11,12],[14,13],[25,13],[30,11]],
-  mound: [[9,3],[7,14],[18,15],[22,11],[28,15]],
-  fence: [0,1,2,3, 7,8,9,10, 13,14,15,16,17, 20,21,22, 25,26,27,28, 30,31]
-    .map(x => [x,10]),
-};
+function markers(symbol) {
+  const points = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < width; x++) {
+    if (layout[y][x] === symbol) points.push([x,y]);
+  }
+  return points;
+}
 
-// Seconds per beat. Dialogue advances automatically or on tap.
+const starts = markers('H');
+export const party = ['Finn','Raul','Lia'].map((name,i) => ({
+  name, hp: balance.survivor.hp, at: starts[i],
+}));
+const alongRoute = ([x,y], [u,v]) => x - u || v - y;
+export const ahead = markers('Z').sort(alongRoute);
+// The second walker in each trio is the trigger.
+const hidden = markers('A').sort(alongRoute);
+export const ambush = [0,3,6].map(i => hidden.slice(i,i+3));
+
+export function terrain(x,y) {
+  const mark = layout[y][x];
+  const seed = (x*37 + y*71 + x*y*13) % 97;
+  if (mark === '^') return { object: 'ridge', height: 11 + Math.floor((15-y)/6 + .55*Math.sin(x*.45) + .3*Math.cos(y*.85)) };
+  const dirt = 'REH'.includes(mark) || (mark === 'Z' && y <= 25);
+  const tall = !dirt && y < 22 && x < 54 && x+y < 70;
+  let object;
+  if (mark === '#') {
+    const fence = y === 26 || (x === 58 && y <= 16) ||
+      (x >= 50 && x <= 56 && x+y >= 75 && x+y <= 76);
+    if (fence) object = 'fence';
+    else if (x === 4 && (y === 23 || y === 24)) object = 'rock';
+    else if (tall) object = seed < 54 ? 'tree' : seed < 85 ? 'rock' : 'sparse';
+    else object = seed < 34 ? 'sparse' : seed < 62 ? 'rock' : seed < 83 ? 'mound' : 'tree';
+  }
+  let height = 2;
+  if (tall) {
+    const inland = Math.min(21-y, 53-x, 69-x-y);
+    const edge = Math.sin(x*.66 + y*.42);
+    height = 6 + Math.min(3, Math.floor(inland/3)) + (edge > .88 ? 1 : edge < -.88 ? -1 : 0);
+  } else if (!dirt && (y > 25 || x > 57 || x+y >= 75)) {
+    height = Math.max(0, 2 - Math.floor(Math.max(y-25,x-57,x+y-75)/2));
+  }
+  return { dirt, tall, object, height, exit: mark === 'E' };
+}
+
+// Durations in seconds. Each camera stop is [destination, travel, hold].
 export const intro = {
-  firstStop: 2, enter: 2.1, advance: 1.5, rush: 2.2, speech: 3.8,
+  enter: 1.8, speech: 4.2,
   lines: [
-    [0, "It’s getting dark. We need to get these supplies back to camp."],
-    [1, "There’s a pack in the middle of the road. Let’s see if there’s anything useful inside."],
-    [1, "Finn! Walkers on both sides of the road!"],
-    [0, "Grab that pack before they cut us off. Then head for camp!"],
+    [0, "It’s getting dark. The woods are a shortcut to camp, but those rocks and trees could hide an ambush."],
+    [1, "I should’ve slept more last night. Let’s take the road. We can handle a few walkers."],
+    [2, "Look across the pasture. Few walkers, plenty of open ground. We’d see them coming."],
   ],
+  tour: [[pack,1.6,1], [bend,1.6,.75], [[55,0],1.4,1.1], [starts[1],2.2,.3]],
 };
-export const idAt = ([x,y]) => y * width + x;

@@ -119,29 +119,25 @@ test('pinch zoom keeps the world point at the moving midpoint in all four levels
   assert.ok(Math.abs(field.screenPoint(id).y - point.y + 10) < 2);
 });
 
-test('arrival shows distant walkers, two conversations and a flanking approach without spending turns', async () => {
+test('arrival shows each route and tours the pack, bend, extraction and party without spending turns', async () => {
   const { Arrival } = await import('../src/rendering/arrival.js');
-  const { ambush, intro, party } = await import('../src/core/meadow-ridge.js');
+  const { idAt, party, pack, bend } = await import('../src/core/meadow-ridge.js');
   const { field, battle } = camera(1280,720);
   const opening = new Arrival();
-  const positions = field.positions;
-  const speakers = [];
-  for (let i=0; i<7; i++) {
+  const speakers = [], stops = [];
+  while (opening.beat) {
     if (opening.line) speakers.push(opening.line[0]);
-    if (i < 4) assert.equal(opening.pose(party.length,positions),null);
-    if (opening.beat === 'rush') {
-      for (const [index,zombie] of ambush.entries()) {
-        const pose = opening.pose(index+party.length,positions);
-        assert.equal(pose.y,positions[zombie.fromY*size+zombie.at[0]].y);
-      }
+    if (opening.beat.to) {
+      opening.tick(opening.beat.travel);
+      stops.push(opening.focus(field.positions));
     }
     field.draw(battle,null,.01,null,opening);
-    opening.tick(opening.line ? intro.speech : intro[opening.beat]);
+    opening.next();
   }
-  assert.deepEqual(speakers,[0,1,1,0]);
-  assert.equal(opening.beat,undefined);
+  assert.deepEqual(stops,[pack,bend,[55,0],party[1].at].map(point => field.positions[idAt(point)]));
+  assert.deepEqual(speakers,[0,1,2]);
   assert.equal(battle.turn,1);
-  assert.equal(battle.moved,false);
+  assert.equal(battle.actions,3);
 });
 
 test('standing pack tops select their own tile until pickup', async () => {
@@ -205,7 +201,7 @@ test('the camera follows the animated pose with lag only when a path leaves the 
 test('human and zombie strikes center both actors but only zoom at levels 3 and 4', () => {
   for (const [width,height] of [[667,320],[1280,720]]) {
     const {field,battle} = camera(width,height);
-    const target = battle.units[2];
+    const target = battle.units[3];
     target.position = battle.position + 1;
     const director = new TacticalCamera(field);
     for (const level of [0,1,2,3]) {
@@ -247,7 +243,7 @@ test('enemy walkers stay off camera, share attacks on one survivor and return fo
   field.zoomLevel = 3;
   field.reframe(battle);
   const director = new TacticalCamera(field);
-  const [first, victim, a, b] = battle.units;
+  const [first, victim, , a, b] = battle.units;
   victim.position += 10;
   a.position = victim.position + 1;
   b.position = victim.position - 1;
@@ -280,7 +276,7 @@ test('manual camera changes cancel a shot and disabled enemy tracking leaves the
   field.reframe(battle);
   const settings = {...cameraSettings, enemyFollow:false, attackMidpoint:false};
   const director = new TacticalCamera(field,settings);
-  const target = battle.units[2];
+  const target = battle.units[3];
   const timing = director.strike(battle,target,.72);
   timing.elapsed = settings.attackTransition;
   director.tick(.01,battle,null);

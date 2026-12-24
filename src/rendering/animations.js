@@ -96,7 +96,7 @@ export class Termites {
 
 export function chooseAttack(unit) {
   const kind = unit.enemy ? (Math.random()<settings.biteChance ? 'bite':'swat')
-    : unit.name === 'Ivy' ? 'knife':'axe';
+    : unit.name === 'Lia' ? 'knife':'axe';
   return { kind, ...settings[kind] };
 }
 
@@ -127,7 +127,7 @@ export function drawStrike(ctx, actor, target, effect, reach) {
   const endX = Math.abs(dx)-3, endY = dy-19;
   if (a.kind!=='bite' && t<.78) {
     const swing = t<contact ? 1-reach : -Math.sin(Math.PI*clamp((t-contact)/.38));
-    // Finn chops down, Ivy draws back and thrusts, the open hand sweeps across.
+    // Finn or Raul chops down, Lia draws back and thrusts, the open hand sweeps across.
     const knife = a.kind === 'knife';
     const arc = swing * a.swingPx * (swing < 0 ? .35 : 1);
     const x = knife ? 14 + (endX-12)*reach - arc*.65 :

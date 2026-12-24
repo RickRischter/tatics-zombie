@@ -1,9 +1,8 @@
 import { Termites, attackPose, drawStrike } from './animations.js';
-import { cameraSettings } from './camera.js';
+import { cameraSettings, contact } from './camera.js';
 import { drawTallGrass, grassRevision } from '../art/objects/tall-grass.js';
 import { Butterflies } from "./butterflies.js";
 import { bend, treePose, WindParticles } from './wind.js';
-import { road } from '../core/meadow-ridge.js';
 import { dirtTile, sparseTree, fence, backpack, termiteMound } from '../art/objects/ridge.js';
 import { tiles, size, rows, tileAt, packId, bonusPackId } from '../core/tactics.js';
 import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor } from '../art/index.js';
@@ -44,6 +43,8 @@ const center = halfWidth * rows + 8;
 const worldWidth = halfWidth * (size + rows) + 16;
 const top = 184;
 const order = [...tiles].sort((a,b) => a.x + a.y - b.x - b.y);
+const sceneryTiles = tiles.filter(t => t.object && t.object !== 'ridge');
+const exits = tiles.filter(t => t.exit);
 const grass = ['#83be48', '#92c94c', '#86c448', '#8fc649', '#9dce50'];
 const soil = [
   ['#855244','#a66244','#c0804c','#e0a055','#66403d'],
@@ -91,8 +92,22 @@ function landscape(tile, h) {
   const x = halfWidth, y = h;
   const random = randomSequence(1673 * tile.id + 19);
   cliff(ctx, x, y, h, tile.height, random);
-  if (tile.dirt || tile.y === road[1]+1) {
-    dirtTile(ctx, tile, h, random, road);
+  if (tile.object === 'ridge') {
+    diamond(ctx,x,y,halfWidth,h,'#524759');
+    diamond(ctx,x,y,halfWidth-1,h-1,'#aea59a');
+    diamond(ctx,x,y,halfWidth-2,h-2,random()<.5 ? '#837c7a' : '#777277');
+    for (let i=0;i<16;i++) {
+      const dx = random()*34-17, dy = (random()-.5)*(h-3);
+      const w = Math.floor(2+random()*6);
+      box(ctx,x+dx-2,y+dy,w,2,'#57505c');
+      box(ctx,x+dx-2,y+dy-1,w-1,1,'#c3baa0');
+    }
+    return canvas;
+  }
+  if (tile.dirt) {
+    const {x,y} = tile;
+    const neighbors = [tileAt(x-1,y),tileAt(x+1,y),tileAt(x,y-1),tileAt(x,y+1)];
+    dirtTile(ctx, tile, h, random, neighbors.map(t => !t || t.dirt));
     return canvas;
   }
   diamond(ctx, x, y, halfWidth, h, '#477c3b');
@@ -170,6 +185,7 @@ export class Field {
       tree: variants(treeSprite), mound: [termiteMound()],
     };
     this.hover = null;
+    this.ghostSprites = new Map();
     this.tick = 0;
     this.termites = new Termites();
     this.particles = new WindParticles();
@@ -186,8 +202,16 @@ export class Field {
       y: top + (tile.x + tile.y) * this.h - tile.height * rise,
     }));
     this.worldHeight = top + (size + rows - 1) * this.h + depth + 4;
-    this.land = surface(worldWidth, this.worldHeight);
-    this.columns = order.map(tile => landscape(tile, this.h));
+    if (this.land?.height !== this.worldHeight) {
+      this.land = surface(worldWidth, this.worldHeight);
+      const cache = new Map();
+      this.columns = order.map(tile => {
+        if (tile.dirt) return landscape(tile, this.h);
+        const key = [tile.height,tile.tall,tile.object,tile.id%17].join(':');
+        if (!cache.has(key)) cache.set(key,landscape(tile,this.h));
+        return cache.get(key);
+      });
+    }
     this.lastPaint = null;
     this.reframe(battle);
   }
@@ -221,10 +245,8 @@ export class Field {
   }
 
   centerOn(id) {
-    if (this.zoomLevel > 1) {
-      const point = this.positions[id];
-      this.pan(this.land.width / 2 - point.x, this.land.height / 2 - point.y + cameraSettings.verticalOffset);
-    }
+    const point = this.positions[id];
+    this.pan(this.land.width / 2 - point.x, this.land.height / 2 - point.y + cameraSettings.verticalOffset);
   }
 
   pan(x, y) {
@@ -291,7 +313,8 @@ export class Field {
       for (const id of [packId, bonusPackId]) {
         if (id === packId ? battle.hasPack : battle.hasBonusPack) continue;
         const p = this.positions[id];
-        if (Math.abs(x-p.x) <= 11 && y >= p.y-30 && y <= p.y) return id;
+        const shift = battle.living.some(unit => unit.position === id) ? 14 : 0;
+        if (x >= p.x-11 && x <= p.x+shift+11 && y >= p.y-30 && y <= p.y) return id;
       }
     }
     // Match the visible top face, even where a high tile hides a lower one.
@@ -308,14 +331,20 @@ export class Field {
     const ctx = this.land.getContext('2d');
     const h = this.h;
     const targets = new Set(battle.targets.map(u => u.position));
-    const aim = effect?.target.position ?? battle.forecast?.target.position;
-    ctx.clearRect(0, 0, this.land.width, this.land.height);
+    const aim = effect?.impactId ?? battle.forecast?.target.position;
+    // Keep an overscan border for camera glides without repainting the full ridge.
+    const left = -this.offsetX - 180, top = -this.offsetY - 130;
+    const right = left + this.canvas.width + 360, bottom = top + this.canvas.height + 260;
+    this.painted = { left, top, right, bottom };
+    ctx.clearRect(left, top, right-left, bottom-top);
     for (const [index, tile] of order.entries()) {
       const id = tile.id;
       const { x, y } = this.positions[id];
+      if (x + halfWidth < left || x - halfWidth > right ||
+          y - 72 > bottom || y + this.columns[index].height < top) continue;
       ctx.drawImage(this.columns[index], x - halfWidth, y - h);
       if (tile.tall) drawTallGrass(ctx,tile,x,y,h,this.grassBend);
-      if (tile.object) {
+      if (tile.object && tile.object !== 'ridge') {
         const tree = tile.object === 'tree';
         oval(ctx, x + 4, y, tree ? 18 : 15, tree ? 7 : 6, '#29423262');
         oval(ctx, x + 1, y, 12, 4, '#1936335c');
@@ -332,7 +361,7 @@ export class Field {
         diamond(ctx, x, y, 23, h - 3, gold ? '#ffba39' : '#df4746');
         continue;
       }
-      if (aim !== undefined || battle.active.enemy || battle.moved || !battle.routes.has(id)) continue;
+      if (aim !== undefined || battle.active.enemy || !battle.routes.has(id)) continue;
       if (battle.target === id) {
         diamond(ctx, x, y, 28, h, '#442c38');
         diamond(ctx, x, y, 26, h - 1, '#fff6ad');
@@ -354,21 +383,25 @@ export class Field {
   drawTiles(battle, effect) {
     const ctx = this.ctx;
     this.grassBend = bend('grassBendPx');
-    const key = [grassRevision, this.grassBend, !!this.arrival, battle.turn, battle.position, battle.moved, battle.attacked, battle.target, effect?.target.position, this.hover].join(':');
-    if (key !== this.lastPaint) {
+    const key = [grassRevision, this.grassBend, !!this.arrival, battle.turn, battle.active.name, battle.position, battle.actions, battle.active.stamina, battle.units.length, battle.target, effect?.impactId, this.hover].join(':');
+    const bounds = this.painted;
+    if (key !== this.lastPaint || !bounds || -this.offsetX < bounds.left || -this.offsetY < bounds.top ||
+        this.canvas.width - this.offsetX > bounds.right || this.canvas.height - this.offsetY > bounds.bottom) {
       this.paintTerrain(battle, effect);
       this.lastPaint = key;
     }
-    ctx.drawImage(this.land, 0, 0);
-    for (const tile of tiles) {
-      if (!tile.exit) continue;
+    const x0 = Math.max(0,-this.offsetX), y0 = Math.max(0,-this.offsetY);
+    const w = Math.min(this.land.width,this.canvas.width-this.offsetX)-x0;
+    const height = Math.min(this.land.height,this.canvas.height-this.offsetY)-y0;
+    if (w>0 && height>0) ctx.drawImage(this.land,x0,y0,w,height,x0,y0,w,height);
+    for (const tile of exits) {
       const {x,y} = this.positions[tile.id];
       for (let i=0;i<8;i++) {
-        box(ctx,x-8+i*2,y-6+i,4,3,'#243b33');
-        box(ctx,x-8+i*2,y-7+i,4,2,'#cbff74');
+        box(ctx,x-8+i*2,y+5-i,4,3,'#243b33');
+        box(ctx,x-8+i*2,y+4-i,4,2,'#cbff74');
       }
-      box(ctx,x+4,y-6,4,9,'#cbff74');
-      box(ctx,x-5,y+1,13,3,'#cbff74');
+      box(ctx,x+4,y-3,4,9,'#cbff74');
+      box(ctx,x-5,y-4,13,3,'#cbff74');
     }
     if (battle.path) {
       let from = this.positions[battle.position];
@@ -382,12 +415,47 @@ export class Field {
         }
         from = dest;
       }
-      pointer(ctx, from.x, from.y - 16 + Math.round(2 * Math.sin(this.tick * 5)), '#ffbe3b');
+    }
+  }
+
+  drawMovementStops(battle) {
+    const ctx = this.ctx;
+    for (const [index,id] of battle.movementStops.entries()) {
+      const {x,y} = this.positions[id];
+      const from = this.positions[battle.path[battle.path.indexOf(id)-1] ?? battle.position];
+      const direction = Math.sign(x-from.x), away = y < from.y;
+      const key = [battle.active.name,direction,away].join(':');
+      if (!this.ghostSprites.has(key)) {
+        // Tint the complete sprite so overlapping pixels stay equally transparent.
+        const ghost = surface(36,40), layer = ghost.getContext('2d');
+        survivor(layer,18,40,direction,away,0,0,battle.active.name);
+        layer.globalCompositeOperation = 'source-atop';
+        box(layer,0,0,36,40,'#9cffff70');
+        layer.globalCompositeOperation = 'source-over';
+        this.ghostSprites.set(key,ghost);
+      }
+      ring(ctx,x,y,'#ffda65');
+      ctx.globalAlpha = .82;
+      ctx.drawImage(this.ghostSprites.get(key),x-18,y-40);
+      ctx.globalAlpha = 1;
+      ctx.save();
+      box(ctx,x-6,y-51,12,12,'#211936');
+      ctx.fillStyle = '#ffdf72';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(index+1),x,y-41);
+      ctx.restore();
     }
   }
 
   playerPose(battle, walk) {
-    if (!walk) return { ...this.positions[battle.position], direction: battle.facing, lift: 0, step: 0 };
+    return this.walkPose(battle.active,walk);
+  }
+
+  walkPose(unit, walk) {
+    if (!walk || walk.progress >= walk.steps.length - 1) {
+      return { ...this.positions[unit.position], direction: unit.facing, lift: 0, step: 0 };
+    }
     const frame = Math.floor(walk.progress);
     const a = this.positions[walk.steps[frame]], b = this.positions[walk.steps[frame + 1]];
     const t = walk.progress - frame;
@@ -417,12 +485,14 @@ export class Field {
     this.drawTiles(battle, effect);
     const player = this.playerPose(battle, walk);
     const victim = effect?.target ?? battle.forecast?.target;
-    const impact = victim && this.positions[victim.position];
+    const impact = victim && this.positions[effect?.impactId ?? victim.position];
     const visible = battle.living;
     if (effect && !effect.after) visible.push(victim);
+    if (effect && !battle.active.hp) visible.push(battle.active);
     const actors = [];
     for (const unit of visible) {
-      const pose = arrival?.pose(battle.units.indexOf(unit), this.positions);
+      const rush = this.ambush?.moves.find(move => move.unit === unit);
+      const pose = rush ? this.walkPose(unit, rush) : arrival?.pose(battle.units.indexOf(unit), this.positions);
       if (pose === null) continue;
       actors.push({ ...(pose ?? (unit === battle.active ? player : this.positions[unit.position])), unit });
     }
@@ -431,15 +501,26 @@ export class Field {
       const dx = impact.x - player.x, dy = impact.y - player.y;
       const { lunge, recoil } = pose;
       for (const actor of actors) {
+        if (actor.unit === victim && victim.position !== effect.impactId) {
+          const slide = clamp((effect.progress-contact)/.34,0,1);
+          actor.x = Math.round(impact.x + (actor.x-impact.x)*slide);
+          actor.y = Math.round(impact.y + (actor.y-impact.y)*slide);
+        }
         const shift = actor.unit === battle.active ? lunge : actor.unit === victim ? recoil : 0;
         actor.x += Math.round(dx * shift);
         actor.y += Math.round(dy * shift);
       }
     }
-    const target = this.positions[battle.target ?? this.hover];
-    const props = tiles.filter(t => t.object).map(tile => ({ ...this.positions[tile.id], tile }));
-    if (!battle.hasPack || (walk && !battle.hadPack)) props.push({ ...this.positions[packId], pack: true });
-    if (!battle.hasBonusPack || (walk && !battle.hadBonusPack)) {
+    const target = this.positions[this.cursor ?? battle.target ?? this.hover];
+    const props = [];
+    for (const tile of sceneryTiles) {
+      const {x,y} = this.positions[tile.id];
+      if (x+this.offsetX < -64 || x+this.offsetX > canvas.width+64 ||
+          y+this.offsetY < -40 || y+this.offsetY > canvas.height+120) continue;
+      props.push({x,y,tile});
+    }
+    if (!battle.hasPack) props.push({ ...this.positions[packId], pack: true });
+    if (!battle.hasBonusPack) {
       props.push({ ...this.positions[bonusPackId], pack: true, bonus: true });
     }
     props.push(...actors);
@@ -447,13 +528,15 @@ export class Field {
     for (const prop of props) {
       const { x, y, tile, unit, lift = 0, step = 0, away = false } = prop;
       if (prop.pack) {
-        backpack(ctx,x,y,prop.bonus);
-        pointer(ctx,x,y-42+Math.round(2*Math.sin(this.tick*4)),prop.bonus ? '#80eaff' : '#ffd16b');
+        // Keep the pack visible beneath a survivor until the pickup action.
+        const occupied = actors.some(a => a.x === x && a.y === y);
+        backpack(ctx,x+(occupied ? 14 : 0),y,prop.bonus);
+        pointer(ctx,x+(occupied ? 14 : 0),y-42+Math.round(2*Math.sin(this.tick*4)),prop.bonus ? '#80eaff' : '#ffd16b');
         continue;
       }
       if (unit) {
         if (victim && unit !== victim && unit !== battle.active) ctx.globalAlpha = .59;
-        if (effect && unit === victim && !effect.after) ctx.globalAlpha = clamp((.89 - effect.progress) * 2.5, 0, 1);
+        if (effect && !unit.hp) ctx.globalAlpha = clamp((.89 - effect.progress) * 2.5, 0, 1);
         const direction = prop.direction ?? unit.facing;
         ring(ctx, x, y, unit === victim ? '#ffdc61' : unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
         if (unit.enemy) {
@@ -466,19 +549,29 @@ export class Field {
           zombieSprite(ctx, x, y - lift, direction, step, lean, true,
             bite ? pose.reach*3 : sway, bite ? pose.jaw : 0, attacking);
         }
-        else survivor(ctx, x, y - lift, direction, away, step, this.tick, unit === battle.units[1]);
+        else {
+          const picking = unit === battle.active && this.pickup != null;
+          const crouch = picking ? Math.sin(this.pickup*Math.PI) : 0;
+          survivor(ctx, x + Math.round(5*crouch), y - lift + Math.round(6*crouch),
+            direction, away, step, this.tick, unit.name);
+          if (picking) {
+            ctx.globalAlpha = Math.min(1,(1-this.pickup)*2);
+            backpack(ctx,x+14,y-Math.round(32*this.pickup),unit.position === bonusPackId);
+          }
+        }
         ctx.globalAlpha = 1;
       } else {
         if (tile.object === 'fence') {
-          const next = tileAt(tile.x+1,tile.y);
-          fence(ctx,x,y,next?.object === 'fence' ? this.positions[next.id] : null,tile.x);
+          const next = [tileAt(tile.x+1,tile.y), tileAt(tile.x,tile.y-1), tileAt(tile.x+1,tile.y-1)]
+            .find(t => t?.object === 'fence');
+          fence(ctx,x,y,next ? this.positions[next.id] : null,tile.id);
           continue;
         }
         const variants = this.scenery[tile.object];
         const obstacle = variants[(tile.x + tile.y*3) % variants.length];
         const overlaps = [...actors, target].some(p => p && p.y < y && y - p.y < obstacle.height &&
           Math.abs(p.x - x) < obstacle.width / 2 + 9);
-        if (overlaps) ctx.globalAlpha = .35;
+        if (overlaps) ctx.globalAlpha = .23;
         const sprite = tile.object === 'tree' ? treePose(obstacle, bend('treeBendPx'))
           : tile.object === 'sparse' ? treePose(obstacle, bend('sparseTreeBendPx')) : obstacle;
         const left = x - sprite.width / 2, top = y - sprite.height + 7;
@@ -487,12 +580,17 @@ export class Field {
         ctx.globalAlpha = 1;
       }
     }
+    if (battle.path && !battle.active.enemy) this.drawMovementStops(battle);
     // Use the terrain transform and bounds even when the camera moves or zooms.
     this.particles.draw(ctx, width, height, dt);
     this.butterflies.draw(ctx, width, height, dt, this);
-    if (battle.plannedEnemy) {
-      const p = this.positions[battle.plannedEnemy.position];
-      brackets(ctx, p.x, p.y, '#ff7865');
+    if (this.cursor != null && !arrival) {
+      const p = this.positions[this.cursor];
+      brackets(ctx,p.x,p.y+16,'#ffef84');
+    }
+    for (const id of battle.forecast?.attack?.displacement ?? []) {
+      const p = this.positions[id];
+      ring(ctx,p.x,p.y,'#ffbd40');
     }
     if (arrival) {
       const speaker = arrival.line && actors[arrival.line[0]];
@@ -510,7 +608,8 @@ export class Field {
         if (actor.unit.enemy && actor.unit !== battle.active) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
       }
     }
-    if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
+    if (this.ambush) pointer(ctx,player.x,player.y-49,'#ffd16b');
+    else if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
       pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
     }
     ctx.restore();

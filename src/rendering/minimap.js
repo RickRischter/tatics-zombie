@@ -8,8 +8,10 @@ export function drawMinimap(canvas, battle) {
   for (const tile of tiles) {
     const x = tile.x * cell, y = tile.y * cell;
     ctx.fillStyle = (tile.x + tile.y) % 2 ? '#393253' : '#494264';
+    if (tile.object === 'ridge') ctx.fillStyle = '#242137';
+    if (tile.dirt) ctx.fillStyle = tile.exit ? '#7ac85e' : '#97613f';
     ctx.fillRect(x, y, cell, cell);
-    if (tile.object) {
+    if (tile.object && tile.object !== 'ridge') {
       ctx.fillStyle = '#ada8c2';
       ctx.fillRect(x + 3, y + 3, 10, 10);
     }

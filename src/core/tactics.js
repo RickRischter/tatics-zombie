@@ -1,12 +1,14 @@
-import { width, rows, elevations, road, pack, bonusPack, exitX, obstacles, party, ambush, ahead,
+import { balance, freshReserve, addDailyFatigue, maxActions, recover, restGain,
+  movementOptions, canPay, reaction } from './fatigue.js';
+import { width, rows, terrain, pack, bonusPack, ambushRadius, ambushSteps, party, ambush, ahead,
   walker, detectionRadius, idAt } from './meadow-ridge.js';
 
 export { width as size, rows };
-export const stride = party[0].speed;
+export const stride = balance.survivor.maxSteps;
 export const start = idAt(party[0].at);
 export const packId = idAt(pack);
 export const bonusPackId = idAt(bonusPack);
-const deployment = [...ambush.map(z => z.at), ...ahead].map(idAt);
+const deployment = ahead.map(idAt);
 export const initialZombieCount = deployment.length;
 export const safeRadius = 4;
 const zombieNames = ['Ana', 'Bob', 'Carl', 'Dana', 'Eli', 'Faye', 'Gus', 'Hana',
@@ -14,15 +16,9 @@ const zombieNames = ['Ana', 'Bob', 'Carl', 'Dana', 'Eli', 'Faye', 'Gus', 'Hana',
   'Sara', 'Theo', 'Uma', 'Vera', 'Wes', 'Xena', 'Yuri', 'Zoe'];
 export const survivors = party.map(({at, ...stats}) => ({ ...stats, position: idAt(at), facing: 1 }));
 
-const objects = new Map();
-for (const [type, points] of Object.entries(obstacles)) {
-  for (const point of points) objects.set(idAt(point), type);
-}
 export const tiles = Array.from({ length: width * rows }, (_, id) => {
   const x = id % width, y = Math.floor(id / width);
-  const dirt = y >= road[0] && y <= road[1];
-  return { id, x, y, height: elevations[y], object: objects.get(id), dirt,
-    tall: y < road[0], exit: dirt && x === exitX };
+  return { id, x, y, ...terrain(x,y) };
 });
 
 export function tileAt(x, y) {
@@ -57,10 +53,7 @@ export function routesFrom(origin, limit = stride, occupied = new Set()) {
 }
 
 // Extra enemies requested on the briefing screen use random empty tiles.
-const reserved = new Set([...deployment, packId]);
-for (const {at: [x,y], fromY} of ambush) {
-  for (let i = Math.min(y,fromY); i <= Math.max(y,fromY); i++) reserved.add(idAt([x,i]));
-}
+const reserved = new Set([...deployment, ...ambush.flat().map(idAt), packId, bonusPackId]);
 const spawnTiles = tiles.filter(tile => !reserved.has(tile.id) && !tile.exit && !tile.object && survivors.every(unit => {
   const origin = tiles[unit.position];
   return (tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2;
@@ -72,24 +65,45 @@ export function clampZombieCount(count) {
     Number.isFinite(count) ? Math.trunc(count) : initialZombieCount));
 }
 
+function zombie(i, position) {
+  return { name: 'Zombie ' + (zombieNames[i] ?? String(i + 1)),
+    position, enemy: true, actions: 0, facing: -1, ...walker, maxHp: walker.hp };
+}
+
 export function createSquad(count = initialZombieCount, random = Math.random) {
-  // Preserve the old maximum for saves, using the optional pack tile only at capacity.
-  const available = spawnTiles.filter(tile => tile.id !== bonusPackId);
-  if (clampZombieCount(count) === maxZombieCount) available.push(tiles[bonusPackId]);
-  const zombies = [];
+  const available = [...spawnTiles];
+  const units = survivors.map(unit => ({ enemy: false, ...unit, ...freshReserve(unit.name), actions: 0, maxHp: unit.hp }));
   for (let i = 0; i < clampZombieCount(count); i++) {
     const position = deployment[i] ?? available.splice(Math.floor(random() * available.length), 1)[0].id;
-    zombies.push({
-      name: 'Zombie ' + (zombieNames[i] ?? String(i + 1)),
-      position, enemy: true, facing: -1, ...walker,
-    });
+    units.push(zombie(i, position));
   }
-  return [...survivors, ...zombies].map(unit => ({ enemy: false, ...unit, maxHp: unit.hp }));
+  return units;
+}
+
+function distanceSquared(a,b) {
+  return (a.x-b.x)**2 + (a.y-b.y)**2;
+}
+
+// Choose a shortest approach and stop short of any occupied destination.
+function pursuitPath(routes, target, allowance) {
+  for (const [id, path] of routes) {
+    if (!inReach(id, target)) continue;
+    for (let i = Math.min(path.length, allowance) - 1; i >= 0; i--) {
+      if (routes.has(path[i])) return path.slice(0, i + 1);
+    }
+  }
+  return [];
+}
+
+function stepFacing(from, to) {
+  const a = tiles[from], b = tiles[to];
+  return Math.sign(b.x - a.x - b.y + a.y);
 }
 
 export class Battle {
   constructor(count = initialZombieCount, random = Math.random) {
     this.turn = 1;
+    this.revealed = [];
     this.hasPack = false;
     this.hasBonusPack = false;
     this.units = createSquad(count, random);
@@ -101,8 +115,9 @@ export class Battle {
   // Keep unit identities stable even when someone earlier in the order dies.
   get living() { return this.units.filter(unit => unit.hp > 0); }
   upcoming(offset) {
-    const order = this.living;
-    return order[(order.indexOf(this.active) + offset) % order.length];
+    const index = this.units.indexOf(this.active);
+    const order = [...this.units.slice(index), ...this.units.slice(0,index)].filter(u => u.hp > 0);
+    return order[Math.max(0,offset - Number(!this.active.hp)) % order.length];
   }
   get outcome() {
     const alive = this.living.filter(u => !u.enemy);
@@ -115,67 +130,163 @@ export class Battle {
   get facing() { return this.active.facing; }
   set facing(value) { this.active.facing = value; }
 
+  get actions() { return this.active.actions; }
+  get actionsComplete() { return !this.actions || !this.active.hp; }
+
   beginTurn() {
-    this.plannedEnemy = null;
-    this.origin = this.position;
-    this.hadPack = this.hasPack;
-    this.hadBonusPack = this.hasBonusPack;
-    this.initialFacing = this.facing;
-    this.target = null;
-    this.moved = false;
-    this.attacked = false;
+    this.active.actions = maxActions(this.active);
+    this.active.lastTarget = null;
+    this.undoState = null;
+    this.pendingAmbushes = [];
+    this.resetSelection();
     this.updateRoutes();
   }
 
+  resetSelection() {
+    this.target = this.plannedEnemy = null;
+    this.moveCount = this.attackKey = null;
+  }
+
   updateRoutes() {
-    if (this.active.enemy && !this.prey) { this.routes = new Map(); return; }
-    const blocked = new Set(this.living.filter(u => u.enemy !== this.active.enemy).map(u => u.position));
-    this.routes = routesFrom(this.position, this.active.enemy ? tiles.length : this.active.speed, blocked);
-    // Allies are legal intermediate steps, never destinations.
-    for (const unit of this.living) this.routes.delete(unit.position);
+    const actor = this.active;
+    this.routes = new Map();
+    if (this.actionsComplete || this.outcome || (actor.enemy && !this.prey)) return;
+    const blocked = new Set(this.living.filter(u => u.enemy !== actor.enemy).map(u => u.position));
+    const limit = actor.enemy ? tiles.length : stride * actor.actions;
+    const routes = routesFrom(this.position, limit, blocked);
+    for (const unit of this.living) routes.delete(unit.position);
+    if (!actor.enemy) {
+      const affordable = new Set();
+      for (let d=1; d<=limit; d++) {
+        if (movementOptions(d,actor.stamina,actor.actions).some(o=>o.available)) affordable.add(d);
+      }
+      for (const [id,path] of routes) if (!affordable.has(path.length)) routes.delete(id);
+    }
+    this.routes = routes;
+  }
+
+  get adjacent() {
+    return this.living.filter(u => u.enemy !== this.active.enemy && inReach(this.position,u.position));
   }
 
   get targets() {
-    if (this.attacked) return [];
-    const targets = this.living.filter(u => u.enemy !== this.active.enemy && inReach(this.position, u.position));
-    // Cycle left to right on screen. Zombies break ties in turn order.
+    if (this.actionsComplete || this.outcome) return [];
+    if (!this.active.enemy && !Object.values(balance.attacks).some(a=>canPay(a,this.active.stamina))) return [];
+    const targets = this.adjacent;
     if (this.active.enemy) return targets;
-    return targets.sort((a, b) => {
+    return targets.sort((a,b) => {
       const p = tiles[a.position], q = tiles[b.position];
-      return (p.x - p.y) - (q.x - q.y) || p.y - q.y;
+      return (p.x-p.y) - (q.x-q.y) || p.y-q.y;
     });
   }
 
+  get path() { return this.routes.get(this.target); }
+
+  moveChoices(path, attack = false) {
+    if (!path || this.active.enemy) return [];
+    const options = movementOptions(path.length,this.active.stamina,this.actions - Number(attack));
+    return options.filter(o => o.available &&
+      (!attack || Object.values(balance.attacks).some(a => canPay(a,this.active.stamina-o.cost))));
+  }
+
+  get moveOptions() { return this.moveChoices(this.path,!!this.plannedEnemy); }
+  get movement() { return this.moveOptions.find(o => o.count === this.moveCount); }
+
+  get movementStops() {
+    let steps = 0;
+    return (this.movement?.segments ?? []).map(length => {
+      steps += length;
+      return this.path[steps-1];
+    });
+  }
+
+  chooseMovement(count) {
+    if (!this.moveOptions.some(o => o.count === count)) return false;
+    this.moveCount = count;
+    if (this.plannedEnemy && !this.attackOptions.some(a=>a.key===this.attackKey)) this.defaultAttack();
+    return true;
+  }
+
   planStrike(enemy) {
-    if (!enemy?.enemy || !enemy.hp || this.active.enemy || this.attacked || this.moved ||
-        this.outcome || inReach(this.position, enemy.position)) return false;
-    // Routes are ordered by increasing distance and exclude occupied endpoints.
-    for (const id of this.routes.keys()) {
-      if (!inReach(id, enemy.position)) continue;
-      this.select(id);
+    if (!enemy?.enemy || !enemy.hp || !this.units.includes(enemy) || this.active.enemy ||
+        this.actions < 2 || this.outcome || inReach(this.position, enemy.position)) return false;
+    for (const [id,path] of this.routes) {
+      if (!inReach(id,enemy.position)) continue;
+      const choice = this.moveChoices(path,true)[0];
+      if (!choice) continue;
+      this.target = id;
       this.plannedEnemy = enemy;
+      this.moveCount = choice.count;
+      this.defaultAttack();
       return true;
     }
     return false;
   }
 
   select(id) {
-    this.plannedEnemy = null;
-    const move = !this.moved && this.routes.has(id);
-    const attack = this.targets.some(u => u.position === id);
-    this.target = !this.outcome && (move || attack) ? id : null;
+    this.resetSelection();
+    if (id == null || this.outcome || this.actionsComplete) return;
+    if (this.targets.some(u=>u.position===id)) {
+      this.target = id;
+      if (!this.active.enemy) this.defaultAttack();
+    } else if (this.routes.has(id)) {
+      this.target = id;
+      this.moveCount = this.moveOptions[0]?.count;
+    }
   }
 
-  get path() {
-    if (!this.moved) return this.routes.get(this.target);
+  get opponent() {
+    if (this.target === null || this.actionsComplete) return;
+    if (!this.plannedEnemy) return this.targets.find(u=>u.position===this.target);
+    if (this.plannedEnemy.hp && inReach(this.target,this.plannedEnemy.position)) return this.plannedEnemy;
+  }
+
+  pushPath(target, from, distance) {
+    const a = tiles[from], b = tiles[target.position];
+    const path = [];
+    for (let i=1; i<=distance; i++) {
+      const tile = tileAt(b.x+i*(b.x-a.x),b.y+i*(b.y-a.y));
+      if (!tile || tile.object || this.living.some(u=>u !== this.active && u.position === tile.id)) break;
+      path.push(tile.id);
+    }
+    return path;
+  }
+
+  get attackOptions() {
+    const target = this.opponent;
+    if (!target || this.active.enemy) return [];
+    const move = this.movement;
+    const stamina = this.active.stamina - (move?.cost ?? 0);
+    if (this.plannedEnemy && !move) return [];
+    const options = [];
+    for (const [key,attack] of Object.entries(balance.attacks)) {
+      if (!canPay(attack,stamina)) continue;
+      const displacement = this.pushPath(target, move ? this.target : this.position, target.hp > attack.damage ? attack.push : 0);
+      if (attack.damage || displacement.length) options.push({key,...attack,displacement});
+    }
+    return options;
+  }
+
+  defaultAttack() {
+    const options = this.attackOptions;
+    this.attackKey = (options.find(o=>o.key===balance.survivor.defaultAttack) ?? options[0])?.key ?? null;
+  }
+
+  chooseAttack(key) {
+    if (!this.attackOptions.some(o=>o.key===key)) return false;
+    this.attackKey = key;
+    return true;
   }
 
   get forecast() {
-    if (this.target === null) return null;
-    const target = this.targets.find(u => u.position === this.target);
+    const target = this.opponent;
     if (!target) return null;
-    const damage = Math.min(this.active.power, target.hp);
-    return { target, damage, before: target.hp, after: target.hp - damage };
+    const followUp = this.active.enemy && this.active.lastTarget === target;
+    const defense = this.active.enemy ? reaction(target,followUp) : null;
+    const attack = defense ? null : this.attackOptions.find(o=>o.key===this.attackKey);
+    const damage = Math.min(target.hp,defense?.loss ?? attack?.damage ?? 0);
+    return { target, before:target.hp, after:target.hp-damage, damage, attack, defense,
+      followUp, valid:!!(defense || attack), impactId:target.position };
   }
 
   cycleTarget(direction) {
@@ -187,50 +298,155 @@ export class Battle {
     this.select(choices[index].position);
   }
 
+  spend(actions, cost = 0) {
+    this.active.actions -= actions;
+    if (!this.active.enemy) this.active.stamina -= cost;
+    this.active.lastTarget = null;
+    this.undoState = null;
+    this.resetSelection();
+  }
+
   strike() {
     const hit = this.forecast;
-    if (!hit) return;
-    const from = tiles[this.position], to = tiles[hit.target.position];
-    this.facing = Math.sign(to.x - from.x - to.y + from.y);
-    hit.target.hp = hit.after;
-    this.attacked = true;
-    this.target = null;
-    // A lethal opening strike can free a new route on the same turn.
-    if (!hit.after && !this.moved) this.updateRoutes();
+    if (!hit?.valid || this.plannedEnemy || this.outcome) return;
+    const { target, defense, attack } = hit;
+    this.facing = stepFacing(this.position,target.position);
+    this.spend(1,attack?.cost);
+    target.hp = hit.after;
+    if (defense) {
+      this.active.lastTarget = target;
+      target.stamina -= defense.cost;
+      this.active.hp = Math.max(0,this.active.hp-defense.counter);
+      if (!this.active.hp) this.active.actions = 0;
+    } else if (attack.displacement.length) {
+      target.position = attack.displacement.at(-1);
+    }
+    this.updateRoutes();
     return hit;
   }
 
-  move() {
-    const path = this.path;
-    if (!path || this.moved) return;
-    const steps = [this.position, ...path];
-    if (!this.active.enemy) {
-      if (path.includes(packId)) this.hasPack = true;
-      if (path.includes(bonusPackId)) this.hasBonusPack = true;
+  get restRecovery() {
+    return this.active.enemy || this.actionsComplete || this.outcome ? 0 : restGain(this.active,this.adjacent.length);
+  }
+
+  get passRecovery() {
+    return this.active.enemy || this.actionsComplete || this.outcome ? 0 : restGain(this.active,this.adjacent.length,this.actions);
+  }
+
+  rest() {
+    const gain = this.restRecovery;
+    if (!gain) return false;
+    this.spend(1);
+    this.active.stamina += gain;
+    this.updateRoutes();
+    return true;
+  }
+
+  setDefense(key) {
+    if (this.active.enemy || this.actionsComplete || !balance.fallback.includes(key)) return false;
+    this.active.defense = key;
+    return true;
+  }
+
+  get canPickUp() {
+    return !this.outcome && !this.active.enemy && !this.actionsComplete &&
+      ((this.position === packId && !this.hasPack) ||
+       (this.position === bonusPackId && !this.hasBonusPack));
+  }
+
+  pickUp() {
+    if (!this.canPickUp) return false;
+    this.spend(1);
+    if (this.position === packId) this.hasPack = true;
+    else this.hasBonusPack = true;
+    this.updateRoutes();
+    return true;
+  }
+
+  reveal(index) {
+    if (this.revealed.includes(index)) return [];
+    this.revealed.push(index);
+    const first = this.units.length;
+    const occupied = new Set(this.living.map(u => u.position));
+    for (const point of ambush[index]) {
+      let id = idAt(point);
+      // A survivor or roaming walker may already be on the original marker.
+      if (occupied.has(id)) {
+        const origin = tiles[id];
+        const free = tiles.filter(t => !t.object && !t.exit && !occupied.has(t.id) &&
+          t.id !== packId && t.id !== bonusPackId);
+        const nearest = free.reduce((best,t) =>
+          distanceSquared(t,origin) < distanceSquared(best,origin) ? t : best);
+        id = nearest.id;
+      }
+      occupied.add(id);
+      this.units.push(zombie(this.units.length - survivors.length, id));
     }
+    return this.units.slice(first);
+  }
+
+  // Record crossings in path order. No walkers exist until the survivor finishes acting.
+  checkAmbush(id) {
+    if (this.active.enemy) return;
+    ambush.forEach((group,index) => {
+      if (this.revealed.includes(index) || this.pendingAmbushes.includes(index)) return;
+      if (distanceSquared(tiles[id],tiles[idAt(group[1])]) <= ambushRadius**2) {
+        this.pendingAmbushes.push(index);
+      }
+    });
+  }
+
+  resolveAmbushes() {
+    const target = this.position;
+    const walkers = this.pendingAmbushes.flatMap(index => this.reveal(index));
+    this.pendingAmbushes = [];
+    const blocked = new Set(this.living.filter(u => !u.enemy).map(u => u.position));
+    return walkers.map(unit => {
+      const steps = [unit.position];
+      if (!inReach(unit.position, target)) {
+        const routes = routesFrom(unit.position, tiles.length, blocked);
+        for (const other of this.living) routes.delete(other.position);
+        steps.push(...pursuitPath(routes, target, ambushSteps));
+        if (steps.length > 1) {
+          unit.position = steps.at(-1);
+          unit.facing = stepFacing(steps.at(-2), unit.position);
+        }
+      }
+      return { unit, steps };
+    });
+  }
+
+  move() {
+    const path = this.path, actor = this.active;
+    if (!path || this.actionsComplete || this.outcome) return;
+    const move = this.movement;
+    const actionCost = actor.enemy ? Math.ceil(path.length/balance.zombie.steps) : move?.count;
+    if (!actionCost || actionCost > this.actions) return;
+    if (this.plannedEnemy && !this.forecast?.valid) return;
+    if (this.living.some(u => u.position===this.target ||
+        (u.enemy !== actor.enemy && path.includes(u.position)))) return;
+    const steps = [this.position,...path];
+    const previous = { position:this.position, facing:this.facing, stamina:actor.stamina, actions:this.actions };
     this.position = this.target;
-    const last = tiles[this.position], previous = tiles[steps.at(-2)];
-    this.facing = Math.sign(last.x - previous.x - last.y + previous.y);
-    this.target = null;
-    this.plannedEnemy = null;
-    this.moved = true;
+    this.facing = stepFacing(steps.at(-2),this.position);
+    this.spend(actionCost,move?.cost);
+    if (!actor.enemy) {
+      this.undoState = { previous, pending:[...this.pendingAmbushes] };
+      for (const id of path) this.checkAmbush(id);
+    }
+    this.updateRoutes();
     return steps;
   }
 
-  // An unused action only keeps the turn open if it is currently legal.
-  get actionsComplete() {
-    return (this.moved || this.routes.size === 0) && this.targets.length === 0;
-  }
-
-  get canUndo() { return this.moved && !this.attacked; }
+  get canUndo() { return !!this.undoState; }
 
   undo() {
     if (!this.canUndo) return;
-    this.position = this.origin;
-    this.hasPack = this.hadPack;
-    this.hasBonusPack = this.hadBonusPack;
-    this.facing = this.initialFacing;
-    this.beginTurn();
+    Object.assign(this.active,this.undoState.previous);
+    this.pendingAmbushes = this.undoState.pending;
+    this.undoState = null;
+    this.resetSelection();
+    this.updateRoutes();
   }
 
   get prey() {
@@ -249,23 +465,43 @@ export class Battle {
   }
 
   pursue() {
-    if (!this.active.enemy || this.moved || this.attacked) return;
+    if (!this.active.enemy || this.actionsComplete || this.targets.length) return;
     const prey = this.prey;
-    if (!prey || inReach(this.position, prey.position)) return;
-    for (const [id, path] of this.routes) {
-      if (!inReach(id, prey.position)) continue;
-      for (let i = Math.min(path.length, this.active.speed) - 1; i >= 0; i--) {
-        if (!this.routes.has(path[i])) continue;
-        this.select(path[i]);
-        return this.move();
-      }
+    if (!prey) return;
+    // Cross an ally in a single animation only when both steps can be paid.
+    const step = balance.zombie.steps;
+    let path = pursuitPath(this.routes,prey.position,step);
+    if (!path.length && this.actions > 1) path = pursuitPath(this.routes,prey.position,step*this.actions);
+    if (!path.length) {
+      const blocked = new Set(this.living.map(u=>u.position));
+      const routes = routesFrom(this.position,tiles.length,blocked);
+      path = pursuitPath(routes,prey.position,step);
     }
+    if (!path.length) return;
+    this.select(path.at(-1));
+    return this.move();
   }
 
-  endTurn() {
+  endTurn({ pauseForAmbush = false } = {}) {
     if (this.outcome) return;
-    this.active = this.upcoming(1);
-    this.turn++;
+    // Resolve unused AP at the final position before a pending ambush changes adjacency.
+    if (!this.active.enemy) this.active.stamina += this.passRecovery;
+    this.active.actions = 0;
+    if (this.pendingAmbushes.length) {
+      this.undoState = null;
+      this.resetSelection();
+      this.routes.clear();
+      const moves = this.resolveAmbushes();
+      // Keep the speaker active until the animation hands control to the next unit.
+      if (pauseForAmbush && moves.length) return moves;
+    }
+    const next = this.upcoming(1);
+    if (this.units.indexOf(next) <= this.units.indexOf(this.active)) {
+      this.turn++;
+      for (const unit of this.living) if (!unit.enemy) addDailyFatigue(unit);
+    }
+    this.active = next;
+    if (!next.enemy) recover(next);
     this.beginTurn();
   }
 }

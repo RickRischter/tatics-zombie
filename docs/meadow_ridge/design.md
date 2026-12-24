@@ -1,33 +1,50 @@
 # Meadow Ridge — the road back to camp
 
-Finn and Ivy are carrying supplies at dusk. They walk two short stretches, spot an upright hiking pack and face an ambush from the bank and the pasture. Tap dialogue to advance or use Skip or Escape to start the first turn. Loading a save bypasses the opening.
+Finn, Raul and Lia are bringing supplies back to camp at dusk. Finn proposes a shortcut through the woods. Raul prefers the road. Lia wants the open sightlines of the pasture. The camera follows the yellow pack, the bend and the extraction zone before returning to the party. Tap dialogue to advance or press Escape to skip the sequence. Loading a save skips the opening.
 
 ## Mission rules
 
-- Cross or stop on the orange backpack tile. Undoing the move restores the pack. Supplies belong to the party even if the collector dies.
-- The optional blue pack with a red bedroll lies beyond the fence at (15, 12). Recovery earns a star on the objective display and appears in the summary.
-- Bring every living survivor to the green exits at the same time. Losing both ends the mission. Killing zombies is optional.
-- Two flankers arrive after the second walk. Six zombies wait ahead. Lower counts trim the end of the roster. Extra zombies spawn on random free tiles.
-- At the start of its turn a zombie picks the closest living survivor within eight tiles, including the edge of the Euclidean disk. It takes the shortest available path to a melee position. Without a target it stays still. Obstacles block movement but allow detection.
-- Dusk sets the mood. There is no countdown or reinforcement wave. Results show survivors, kills, damage taken, unit turns and both packs.
+- Stop on the yellow pack at (25, 23) and choose Pick Up, press Enter or tap the pack again. Picking up a pack costs one action and no stamina. Walking across a pack leaves it in place. Supplies belong to the party even if the collector dies.
+- The optional blue pack near the bend at (54, 22) uses the same rules. Recovery earns a star on the objective display and appears in the summary.
+- Bring all living survivors to the four green tiles at the top of the road. Losing everyone ends the mission. Killing walkers is optional.
+- One round includes every living survivor followed by every living walker. Idle walkers skip their animation. The counter advances when control returns to the first living survivor.
+- Nine walkers start on the map by default. The briefing changes this starting count. The three hidden groups are independent of that setting.
+- Read the nine A markers from left to right in groups of three. Crossing within three tiles of the second marker queues that trio, including on an intermediate step or the edge of the radius. Leaving the area keeps the trigger. Undoing a move restores the triggers that were pending before it.
+- When that survivor ends their personal turn or spends their last AP, the queued walkers appear once and advance up to two tiles toward the survivor’s final position. An occupied marker uses the nearest free tile. The survivor calls out one of four random lines before control passes to the next unit. Tap the dialogue or press Enter to shorten the pause. The walkers keep their regular turn and gain no extra attack.
+- Each walker pursues the nearest survivor within an eight-tile radius. It follows a shortest available path to a melee position. Without a target it stays still. Obstacles block movement but allow detection.
+- The arrow keys explore the entire map. Select an enemy to preview Move + Attack if a legal approach is available. Enter confirms an available action. Escape clears the cursor. A cycles adjacent targets.
+
+## Fatigue and combat prototype
+
+Edit [balance.json](../../src/core/balance.json) and reload the page to test new numbers. The calculations live in [fatigue.js](../../src/core/fatigue.js). The [balance tests](../../tests/fatigue.test.mjs) include the complete four-round encounter from the prototype guide.
+
+- All three survivors have 100 HP and three actions (AP). Green is current stamina (ST). The dark section is recoverable. Yellow and red reduce the green cap. Raul starts with 10 red fatigue. Finn and Lia start with none.
+- The team starts at zero yellow. At each round change, every living survivor gains one yellow point until the cap reaches zero. Red stays fixed. A survivor recovers up to 45 ST at the start of their own turn, after incoming attacks.
+- Choose a tile and tap an AP option or press 1, 2 or 3. The first affordable option uses the fewest actions. Cost per action is five times the triangular number of steps, up to five steps. A five-tile trip costs 75, 45 or 35 ST for one, two or three actions. Only affordable choices appear. Each numbered ghost marks the end of one action on the route. The flashing section of the stamina bar includes the cost of the selected attack, if any. Undo refunds only the latest uninterrupted move.
+- Select a walker, then tap an attack or cycle available choices with Q and E. A combined order reserves one AP for the strike. Check the minimum against stamina **after** movement. Precise needs 75 but spends 50. Normal is the default when available. Tap the same attack or movement option twice to execute the full order. Changing the movement budget keeps the chosen attack if it is still possible. Push previews show legal distance over requested distance. A blocked shove stops at the first obstruction and deals only its listed direct damage. Strong Shove is hidden if it cannot move the target at all.
+- Rest (R) previews the actual gain and costs one action on confirmation. Zero, one or more nearby melee threats allow up to 15, 5 or 0 ST respectively. Rest is hidden when it would restore nothing. End Turn automatically spends all unused actions on rest and shows the total gain. Recovery uses the final position before any pending ambush and respects the green cap.
+- Defense (D) sets a free preference for the active survivor. Full Defense is the initial plan. An unaffordable preference falls back down the configured list from Counterattack through Full Defense and Partial Defense to No Defense. This order and the blocked shove rule are provisional. Reactions spend reserve stamina and no actions.
+- Walkers get two actions. Each step costs one. Crossing a friendly walker spends both steps in one animation. Two consecutive hits by the same walker on the same survivor deal 15 then 25 HP before defense. A lethal counter ends the attacker's turn immediately. The two ambush steps are still a bonus.
+- Save before spending AP. Each survivor's stamina, yellow and red fatigue and defense preference persist. Loading does not grant recovery. Earlier version 3 saves receive the starting reserves and zero yellow fatigue.
 
 ## Terrain and tuning
 
 The road cuts into a hillside. [Reference 01](ref01.jpg) shows hard-packed earth, grass and posts. [02](ref02.jpg) shows the slope down to pasture. [03](ref03.jpg) shows red clay and open crowns. Tall grass tops a four-level bank. Downhill, gaps in the wire fence and the tree line offer alternate routes. Elevation currently affects neither movement nor melee. Later, try letting walkers fall from the bank when lured to its edge.
 
-Edit [meadow-ridge.js](../../src/core/meadow-ridge.js). X runs from 0 to 31 toward camp. Y runs from 0 to 15 downhill. Save files encode a tile as `y * 32 + x`.
+Edit [meadow-ridge.js](../../src/core/meadow-ridge.js). X runs from 0 to 63 and Y from 0 to 31. Tile IDs are `y * 64 + x`. Each character of `layout` corresponds to one pixel of the v3 sketch. The game reads this grid directly. The PNG and PDF are design references.
 
 | Setting | Purpose |
 | --- | --- |
-| party, walker | Survivor starts, health, damage and movement |
-| detectionRadius | Detection range |
-| ambush, ahead | Flank entrances and roadside enemies |
-| pack, bonusPack, exitX | Backpacks and exit column |
-| elevations, road, obstacles | Row heights, road bounds, trees, rocks, termite mounds and posts |
-| intro | First stop, timing and dialogue. Speaker 0 is Finn and 1 is Ivy |
+| layout | H survivors, Z walkers, A ambushes, R road, E extraction, # obstacle, ^ impassable slope, . grass |
+| terrain | Road shoulders, height variations, fences, trees, rocks and termite mounds |
+| party, walker | Scenario roster and starting positions. Shared stats come from balance.json |
+| detectionRadius, ambushRadius | Pursuit and ambush trigger distances in tiles |
+| ambushSteps, ambushSpeech | Bonus movement allowance, reaction lines and display duration in seconds |
+| pack, bonusPack, bend | Backpack locations and camera waypoint |
+| intro | Dialogue and camera tour. Each stop lists a point, travel time and hold time in seconds |
 | pace | Turn delay, animation speed, enemy pauses and starting zoom |
 
-Keep opening paths clear. Save edits and reload with Ctrl+Shift+R while bypassing the service worker. Start fresh to see new starting positions. Saves preserve positions, HP, turn, camera and pack flags. Speed, damage and detection use current rules. Reducing maximum HP below saved HP or blocking an occupied tile can invalidate saves. Map version 2 uses 32 columns. Older 16-column saves remain exportable. The helper PDF shows the original terrain.
+Keep opening paths clear. Save edits and reload with Ctrl+Shift+R while bypassing the service worker. Start fresh to see new starting positions. Map version 3 saves preserve positions, HP, round, active survivor, camera, pack flags and the order of revealed ambushes. Movement costs, damage and detection use current rules. Reducing maximum HP below saved HP or blocking an occupied tile can invalidate saves. Older map versions remain exportable.
 
 ## Tactical camera
 
@@ -51,7 +68,7 @@ Clicking a tile or a zombie keeps it under the pointer until confirmation. Manua
 
 Would players replay a 10–15 minute mission to try another strategy? Watch when they split up, distract enemies, fight, take cover among trees or change plans to protect each other.
 
-The early fuel scenario involved a stranded car, a fuel run, a return to the vehicle, an optional backpack, reinforcements every four rounds and keeping both survivors alive. The current mission centers on delivering supplies and recovering the orange pack.
+The early fuel scenario involved a stranded car, a fuel run, a return to the vehicle, an optional backpack, reinforcements every four rounds and keeping both survivors alive. The current mission centers on delivering supplies and recovering the yellow pack.
 
 | Priority | Idea | Impact | Effort |
 | --- | --- | --- | --- |
@@ -76,6 +93,6 @@ Evaluate replay value before investing in detailed fatigue physiology, the campa
 Edit [animations.json](../../src/rendering/animations.json) on localhost. The running mission checks for changes once per second. Attack settings apply to the next confirmed strike. Editing termite settings regenerates the colonies.
 
 - Each mound rolls a count in the inclusive count range. Each insect independently samples restSeconds and walkSeconds. Stops are [x, y] pairs from the upper left of the 40 × 40 mound sprite. Leave at least one spare stop. pixelSize sets the short side in pixels. The long side is twice that size. Each termite keeps its randomly assigned horizontal or vertical orientation for life.
-- Set biteChance to 1 for bites only or 0 for swats only. Finn uses axe and Ivy uses knife. These choices affect presentation only.
+- Set biteChance to 1 for bites only or 0 for swats only. Finn and Raul use the axe animation. Lia uses the knife. These choices affect presentation only.
 - speed multiplies the strike animation rate. lunge and recoil are fractions of the projected distance between units. swingPx controls the swing or draw distance. jawPx sets the maximum jaw opening. The tactical camera can add preparation and recovery time.
 - volume sets impact gain, pitchHz sets the initial pitch, noise controls the texture and decaySeconds controls the sound length. All four sounds are synthesized at contact.

@@ -21,8 +21,8 @@
   </main>
   <main id="game" hidden>
     <canvas id="sky" aria-hidden="true"></canvas>
-    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a thirty-two by sixteen hillside road" aria-describedby="controls"></canvas>
-    <p id="controls" class="sr-only">Choose a blue tile with a tap or the arrow keys. Tap again or press Enter to move. Tap a red target or press A to aim. Use left and right to switch targets. Tap the same target again, or press Strike or Enter to attack. Move and attack once each, in either order. Escape cancels. Space ends your turn. Drag the board at any zoom level. Pinch with two fingers or use the zoom button to switch between four zoom levels.</p>
+    <canvas id="field" tabindex="0" aria-label="Meadow Ridge, a sixty-four by thirty-two hillside road" aria-describedby="controls"></canvas>
+    <p id="controls" class="sr-only">Explore any tile with the arrow keys. Choose a blue tile to move. Tap again or press Enter to move. Tap a red target or press A to aim. Press A to switch targets. Tap the same target again, or press Strike or Enter to attack. Spend three actions on movement, attacks, rest or pickup. Set a defense before ending your turn. Tap the same move or attack option twice to confirm. Escape cancels. Space ends your turn and spends unused actions resting. Drag the board at any zoom level. Pinch with two fingers or use the zoom button to switch between four zoom levels.</p>
     <section id="arrival" hidden aria-label="Arrival at Meadow Ridge">
       <button id="skip-intro">Skip <i data-icon="next"></i></button>
       <button id="speech" class="panel" hidden aria-live="polite">
@@ -44,17 +44,36 @@
     </header>
     <aside id="order" aria-label="Turn order" aria-live="polite"></aside>
     <div id="hud">
-      <div id="target-line" class="panel" hidden>
-        <button id="previous-target" aria-label="Previous target"><i data-icon="arrow"></i></button>
-        <span id="target-caption"></span>
-        <button id="next-target" aria-label="Next target"><i data-icon="arrow"></i></button>
+      <div id="planner" hidden>
+        <div id="move-choices" class="choices" hidden></div>
+        <div id="attack-choices" class="choices" hidden></div>
+        <div id="target-line" class="panel" hidden>
+          <button id="previous-target" aria-label="Previous target"><i data-icon="arrow"></i></button>
+          <span id="target-caption"></span>
+          <button id="next-target" aria-label="Next target"><i data-icon="arrow"></i></button>
+        </div>
+      </div>
+      <div id="defense-plan" class="panel" hidden>
+        <h3>Defensive plan</h3>
+        <div class="plan-grid plan-labels"><span>Reaction</span><span>First hit</span><span>Follow-up</span></div>
+        <div id="defense-choices"></div>
+        <div id="defense-help"></div>
       </div>
       <div class="unit panel">
         <canvas id="portrait" width="29" height="29" aria-hidden="true"></canvas>
         <div>
-          <h3 id="name"></h3>
-          <div class="stats"><i data-icon="boot"></i>Move <span id="speed">4</span> <i data-icon="heart"></i>HP <span id="hp">100</span></div>
+          <div class="vitals"><h3 id="name"></h3><span class="hp"><i data-icon="heart"></i> <span id="hp"></span></span></div>
+          <div id="reserve">
+            <div class="stamina-bar"><span id="green"></span><span id="yellow"></span><span id="red"></span></div>
+            <div class="stats"><span id="stamina"></span><span id="daily"></span><span id="exhaustion"></span></div>
+          </div>
+          <div id="ap"></div>
         </div>
+      </div>
+      <div id="stamina-preview" role="status" aria-atomic="true" hidden>
+        <h3><span id="preview-name"></span> <span id="preview-ap"></span></h3>
+        <div class="health"><span id="st-kept"></span><span id="st-spent"></span><span id="st-fatigue"></span><span id="st-exhaustion"></span></div>
+        <div class="numbers">ST <span id="st-before"></span> <span class="arrow">→</span> <span id="st-after"></span></div>
       </div>
       <div id="forecast" role="status" aria-atomic="true" hidden>
         <canvas id="target-portrait" width="29" height="29" aria-hidden="true"></canvas>
@@ -67,6 +86,8 @@
       </div>
       <div id="hint" role="status"></div>
       <div id="actions">
+        <button id="defend" title="Defensive plan"></button>
+        <button id="rest"></button>
         <button id="secondary" class="square" hidden></button>
         <button id="primary" class="action"></button>
       </div>
@@ -159,21 +180,29 @@
         </dl>
         <h3>Mouse &amp; touch</h3>
         <dl>
-          <dt>Move</dt><dd>Click or tap a blue tile twice, or select it and press Move.</dd>
-          <dt>Attack</dt><dd>Select a red target. Select it again or press Strike.</dd>
+          <dt>Stamina</dt><dd>Green shows your reserve and cap. Yellow fatigue grows each round. Red fatigue stays fixed. The empty section can be recovered.</dd>
+          <dt>Actions</dt><dd>AP measures time. ST measures stamina. Each ghost marks the end of one movement action. The flashing bar shows the total stamina cost.</dd>
+          <dt>Rest</dt><dd>Preview the gain, then confirm. Nearby zombies reduce recovery. Unused actions automatically become rests.</dd>
+          <dt>Defense</dt><dd>Choose how this survivor spends leftover stamina during enemy attacks. Unaffordable reactions fall back to cheaper ones.</dd>
+          <dt>Move</dt><dd>Tap a blue tile twice, tap the same AP option twice or press Move.</dd>
+          <dt>Attack</dt><dd>Select an enemy twice, tap the same attack option twice or use the confirmation button.</dd>
+          <dt>Pick Up</dt><dd>Stand on a pack and tap Pick Up. This uses one action.</dd>
           <dt>Camera</dt><dd>Drag to pan. Pinch or use the zoom button to change magnification.</dd>
         </dl>
         <h3>Keyboard</h3>
         <dl>
-          <dt>Arrows</dt><dd>Choose a tile. While aiming, switch targets.</dd>
+          <dt>Arrows</dt><dd>Explore the whole board. Aim at an enemy to preview a move and attack.</dd>
           <dt>A</dt><dd>Aim at a nearby enemy or cycle targets.</dd>
-          <dt>Enter</dt><dd>Confirm a move or strike. With nothing selected, end the turn.</dd>
+          <dt>1 / 2 / 3</dt><dd>Choose how many actions to spend moving.</dd>
+          <dt>Q / E</dt><dd>Cycle affordable attacks and shoves.</dd>
+          <dt>R / D</dt><dd>Preview Rest or open the defensive plan.</dd>
+          <dt>Enter</dt><dd>Confirm a move, strike or pickup. With nothing selected, end the turn.</dd>
           <dt>Space</dt><dd>End the turn. While aiming, cancel the attack preview instead.</dd>
           <dt>Esc</dt><dd>Cancel a selection or undo a move before attacking. Otherwise, return to the title.</dd>
         </dl>
         <h3>Quick save</h3>
         <dl>
-          <dt>F6</dt><dd>Save before moving or attacking on a survivor’s turn.</dd>
+          <dt>F6</dt><dd>Save before spending any actions.</dd>
           <dt>F9</dt><dd>Load the saved turn.</dd>
           <dt>Shift + F6</dt><dd>Export the quick save as JSON.</dd>
           <dt>Shift + F9</dt><dd>Import JSON without replacing the quick save.</dd>
@@ -186,7 +215,7 @@
       <small class="banner-chapter">The Last Broadcast · 01</small>
       <h2 id="banner-heading">Meadow Ridge</h2>
       <ol class="objective-list">
-        <li>Grab the backpack <span>Recover the yellow pack.</span></li>
+        <li>Grab the backpack <span>Stand on the yellow pack and use Pick Up.</span></li>
         <li>Reach the exit <span>Bring all living survivors to the green tiles.</span></li>
       </ol>
       <p id="banner-warning" hidden>Don't leave without the backpack!</p>

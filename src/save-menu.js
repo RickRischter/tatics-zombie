@@ -66,7 +66,7 @@ export function setupSaveMenu({ getBattle, field, resetInput, resume, notice }) 
     refreshOptions();
     status.textContent = message || (!battle ? 'Start a battle to save.' :
       canSave(battle) ? 'Quick Save replaces only the quick slot.' :
-      'Save at the start of a survivor’s turn, before moving or attacking.');
+      'Save at the start of a survivor’s turn, before spending any actions.');
     if (!dialog.open) dialog.showModal();
   }
   function save() {

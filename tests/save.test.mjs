@@ -11,18 +11,23 @@ test('reload a fresh survivor turn with casualties, camera and current rules', (
   battle.endTurn();
   battle.active.hp = 60;
   battle.active.facing = -1;
-  battle.active.power = 500;
+  battle.active.stamina = 37;
+  battle.active.yellow = 4;
+  battle.active.defense = 'partial';
   battle.units[2].hp = 0;
   battle.units[2].position = battle.position;
   battle.beginTurn();
   battle.select(battle.routes.keys().next().value);
   const data = createSave(battle, camera);
-  assert.deepEqual(Object.keys(data.units[0]), ['name', 'position', 'hp']);
+  assert.deepEqual(Object.keys(data.units[0]), ['name', 'position', 'hp', 'stamina', 'yellow', 'red', 'defense']);
   const restored = restoreSave(JSON.parse(JSON.stringify(data)), 4);
   assert.deepEqual(createSave(restored.battle, restored.camera), data);
-  assert.equal(restored.battle.active.name, 'Ivy');
+  assert.equal(restored.battle.active.name, 'Raul');
   assert.equal(restored.battle.facing, 1);
-  assert.equal(restored.battle.active.power, 20);
+  assert.equal(restored.battle.active.stamina, 37);
+  assert.equal(restored.battle.active.defense, 'partial');
+  assert.equal(restored.battle.active.red,10);
+  assert.equal(restored.battle.actions,3);
   assert.equal(restored.battle.target, null);
   assert.deepEqual(restored.battle.routes, battle.routes);
   assert.equal(restored.battle.upcoming(1), restored.battle.units[3]);
@@ -35,26 +40,27 @@ test('reject moves, attacks, enemy turns and finished battles', () => {
   assert.throws(() => createSave(battle, camera));
   battle.undo();
   assert.ok(canSave(battle));
-  battle.units[2].position = battle.routes.keys().next().value;
+  battle.units[3].position = battle.routes.keys().next().value;
   battle.cycleTarget(1);
   battle.strike();
   assert.throws(() => createSave(battle, camera));
   battle.endTurn();
   battle.endTurn();
+  battle.endTurn();
   assert.throws(() => createSave(battle, camera));
   battle.endTurn();
-  battle.units[0].hp = battle.units[1].hp = 0;
+  battle.units[0].hp = battle.units[1].hp = battle.units[2].hp = 0;
   assert.throws(() => createSave(battle, camera));
 });
 
 test('reject incompatible or invalid files', () => {
   const data = createSave(new Battle(1), camera);
   for (const change of [{ saveVersion: 9 }, { mapVersion: 1 }, { turn: -1 },
-    { active: data.units[2].name }, { camera: null }, { units: [] }]) {
+    { active: data.units[3].name }, { camera: null }, { units: [] }]) {
     assert.throws(() => restoreSave({ ...data, ...change }, 4));
   }
   for (const change of [{ hp: 0 }, { hp: 101 }, { position: tiles.find(t => t.object).id },
-    { position: 512 }, { position: data.units[1].position }, { name: 'Unknown' }]) {
+    { position: tiles.length }, { position: data.units[1].position }, { name: 'Unknown' }]) {
     const copy = structuredClone(data);
     Object.assign(copy.units[0], change);
     assert.throws(() => restoreSave(copy, 4));
@@ -92,13 +98,13 @@ test('menu reloads only when opted in and imports without replacing the slot', a
   elements['auto-load'].checked = true;
   elements['auto-load'].onchange();
   const menu = reload();
-  assert.equal(battle.active.name, 'Ivy');
+  assert.equal(battle.active.name, 'Raul');
   elements.menu.onclick();
   assert.equal(elements['auto-load'].checked, true);
   const file = elements['save-file'];
   file.files = [{ text: async () => 'bad file' }];
   await file.onchange();
-  assert.equal(battle.active.name, 'Ivy');
+  assert.equal(battle.active.name, 'Raul');
   file.files = [{ text: async () => JSON.stringify(createSave(new Battle(1), camera)) }];
   await file.onchange();
   assert.equal(battle.active.name, 'Finn');
@@ -107,7 +113,7 @@ test('menu reloads only when opted in and imports without replacing the slot', a
   menu.handleKey({ key: 'F6', preventDefault() {} });
   assert.equal(elements.save.disabled, true);
   menu.handleKey({ key: 'F9', preventDefault() {} });
-  assert.equal(battle.active.name, 'Ivy');
+  assert.equal(battle.active.name, 'Raul');
 });
 
 test('Controls keeps Options open and blocks game shortcuts until returning', () => {
@@ -140,31 +146,55 @@ test('pack stays recovered when a new turn is saved and reopened', () => {
   battle.endTurn();
   const data = createSave(battle, camera);
   const restored = restoreSave(data, 4).battle;
-  assert.ok(restored.hasPack && restored.hadPack);
-  assert.equal(restored.active.name, 'Ivy');
+  assert.ok(restored.hasPack);
+  assert.equal(restored.active.name, 'Raul');
 });
 
-test('the pasture pack is optional, reversible, and saved separately from the road pack', async () => {
+test('the pack near the bend is optional, requires an action, and saved separately from the road pack', async () => {
   const { bonusPackId, tileAt } = await import('../src/core/tactics.js');
   const battle = new Battle();
-  battle.position = tileAt(15,11).id;
+  battle.position = tileAt(54,21).id;
   battle.beginTurn();
   battle.select(bonusPackId);
   battle.move();
   assert.equal(battle.hasPack, false);
-  assert.equal(battle.hasBonusPack, true);
+  assert.equal(battle.hasBonusPack, false);
+  assert.ok(battle.canPickUp);
   battle.undo();
   assert.equal(battle.hasBonusPack, false);
   battle.select(bonusPackId);
   battle.move();
+  assert.ok(battle.pickUp());
+  assert.ok(!battle.canUndo);
   battle.endTurn();
   const data = createSave(battle, camera);
   const loaded = restoreSave(data, 4).battle;
   assert.equal(loaded.hasBonusPack, true);
   assert.equal(loaded.hasPack, false);
-  loaded.units[0].position = tileAt(31,7).id;
-  loaded.units[1].position = tileAt(31,8).id;
+  loaded.units[0].position = tileAt(54,0).id;
+  loaded.units[1].position = tileAt(55,0).id;
+  loaded.units[2].position = tileAt(56,0).id;
   assert.equal(loaded.outcome, null);
   delete data.hasBonusPack;
   assert.equal(restoreSave(data, 4).battle.hasBonusPack, false);
+});
+
+test('saved ambush order, casualties and replay count survive a reload', () => {
+  const b = new Battle();
+  b.reveal(2);
+  b.reveal(0);
+  b.units.at(-1).hp = 0;
+  b.endTurn();
+  const data = createSave(b,camera);
+  const restored = restoreSave(data,4).battle;
+  assert.deepEqual(createSave(restored,camera),data);
+  assert.equal(restored.zombieCount,9);
+  restored.reveal(2);
+  assert.equal(restored.units.length,18);
+  restored.reveal(1);
+  assert.equal(restored.units.length,21);
+  for (const revealed of [[2,2],[-1,2],[1,3],null]) {
+    assert.throws(()=>restoreSave({...data,revealed},4));
+  }
+  assert.throws(()=>restoreSave({...data,mapVersion:2},4));
 });
