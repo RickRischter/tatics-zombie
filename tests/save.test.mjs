@@ -45,6 +45,7 @@ test('reject moves, attacks, enemy turns and finished battles', () => {
   assert.ok(canSave(battle));
   battle.units[3].position = battle.routes.keys().next().value;
   battle.cycleTarget(1);
+  assert.ok(battle.chooseAttack("normal"));
   battle.strike();
   assert.throws(() => createSave(battle, camera));
   battle.endTurn();
@@ -182,21 +183,22 @@ test('the pack near the bend is optional, requires an action, and saved separate
   assert.equal(restoreSave(data, 4).battle.hasBonusPack, false);
 });
 
-test('saved ambush order, casualties and replay count survive a reload', () => {
-  const b = new Battle();
-  b.reveal(2);
-  b.reveal(0);
-  b.units.at(-1).hp = 0;
-  b.endTurn();
-  const data = createSave(b,camera);
-  const restored = restoreSave(data,4).battle;
+test('clouds, expired sites, casualties and initial roster survive a reload',()=>{
+  const b=new Battle();
+  while(b.turn===1) b.endTurn();
+  const warned=restoreSave(createSave(b,camera),4).battle;
+  assert.deepEqual(warned.warnings,b.mission.traps.rear);
+  warned.position=warned.warnings[0];
+  while(warned.turn===2) warned.endTurn();
+  warned.units.at(-1).hp=0;
+  const data=createSave(warned,camera);
+  const restored=restoreSave(data,4).battle;
   assert.deepEqual(createSave(restored,camera),data);
   assert.equal(restored.zombieCount,9);
-  restored.reveal(2);
-  assert.equal(restored.units.length,18);
-  restored.reveal(1);
-  assert.equal(restored.units.length,21);
-  for (const revealed of [[2,2],[-1,2],[1,3],null]) {
+  assert.equal(restored.arrivals.length,b.mission.traps.rear.length-1);
+  assert.ok(restored.units.at(-1).alerted);
+  assert.deepEqual(restored.warnings,[]);
+  for (const revealed of [['rear','rear'],['invalid'],[1,3],null]) {
     assert.throws(()=>restoreSave({...data,revealed},4));
   }
   assert.throws(()=>restoreSave({...data,mapVersion:2},4));

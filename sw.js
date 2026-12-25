@@ -1,10 +1,10 @@
 const prefix = 'tatics-zombie-';
-const current = prefix + 'v49';
+const current = prefix + 'v57';
 const assets = [
   './', './index.html', './app.webmanifest', './style.css', './ridge.ttf',
   './192.png', './512.png', './game.js', './bootstrap.js', './platforms/pwa/client.js',
   './src/art/humans/survivor.js',
-  './src/art/index.js',
+  './src/art/index.js', './src/art/objects/house.js',
   './src/audio/ui/ui.js', './src/audio/ui/ui.json', './src/audio/ui/cursor.wav', './src/audio/ui/confirm.wav',
   './src/art/objects/vegetation.js', './src/art/objects/tall-grass.js', './src/art/objects/tall-grass.json',
   './src/art/pixels.js',
@@ -15,7 +15,7 @@ const assets = [
   './src/audio/footsteps/steps.js', './src/audio/footsteps/steps.json',
   './src/audio/impact.js', './src/audio/environment/wind/wind.js', './src/audio/environment/wind/wind-processor.js', './src/audio/environment/wind/wind.json',
   './src/core/balance.json', './src/core/fatigue.js', './src/commands.js',
-  './src/core/tactics.js', './src/core/missions.js', './src/core/meadow-ridge.js',
+  './src/core/tactics.js', './src/core/missions.js', './src/core/meadow-ridge.js', './src/core/meadow-traps.js',
   './src/art/objects/ridge.js', './src/rendering/arrival.js',
   './src/core/library.js', './src/rendering/minimap.js', './src/saved-games.js',
   './src/core/save.js', './src/save-menu.js',

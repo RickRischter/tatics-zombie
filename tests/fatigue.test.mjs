@@ -8,6 +8,7 @@ const at = (x,y=23) => tileAt(x,y).id;
 const camera = { zoomLevel:2, panX:0, panY:0 };
 function arena(...points) {
   const b = new Battle(points.length || 1);
+  b.revealed.push('rear'); // Keep the combat fixture independent of scheduled reinforcements.
   const [hero,raul,lia,...z] = b.units;
   hero.position = at(10);
   raul.position = at(1);
@@ -235,7 +236,7 @@ test('three rests at zero yield 45 and next turn starts at 90',()=>{
 
 test('all five attacks respect minimum, cost, damage, action count and actual displacement',()=>{
   for (const [key,min,cost,damage,push] of [['precise',75,50,40,0],['normal',45,45,30,0],
-    ['weak',30,30,10,0],['shove',10,10,0,1],['strong',20,20,0,2]]) {
+    ['weak',30,30,10,0],['shove',10,10,0,1],['strong',30,30,0,2]]) {
     const {b,hero,z:[enemy]}=arena([11]);
     hero.stamina=min-1;
     b.select(enemy.position);
@@ -278,7 +279,7 @@ test('strong shove moves two aligned walkers together only if the rear tile is f
   const hit=attack(b,a,'strong');
   assert.equal(hit.attack.second,c);
   assert.deepEqual([a.position,c.position,a.hp,c.hp],[at(12),at(13),40,40]);
-  assert.deepEqual([hero.stamina,b.actions],[180,2]);
+  assert.deepEqual([hero.stamina,b.actions],[170,2]);
   raul.position=at(12);
   a.position=at(11);
   b.select(a.position);
@@ -292,10 +293,10 @@ test('move and shove evaluates the destination and remaining stamina',()=>{
   hero.stamina=15;
   b.beginTurn();
   assert.equal(b.planStrike(a),false);
-  hero.stamina=25;
+  hero.stamina=35;
   b.beginTurn();
   assert.ok(b.planStrike(a));
-  assert.deepEqual(b.attackOptions.map(o=>o.key),['strong']);
+  assert.deepEqual(b.attackOptions.map(o=>o.key),['weak','strong']);
   assert.ok(b.move());
   attack(b,a,'strong');
   assert.deepEqual([a.position,c.position,hero.stamina],[at(13),at(14),0]);
@@ -434,4 +435,15 @@ test('a follow-up counter uses 35 without consuming the next survivor turn',()=>
   b.endTurn();
   assert.equal(b.actions,3);
   assert.equal(hero.stamina,55);
+});
+
+test('Precise is selected by default when affordable after any movement',()=>{
+  for (const [x,stamina,expected] of [[11,75,'precise'],[11,74,'normal'],[12,80,'precise'],[12,79,'normal']]) {
+    const {b,hero,z:[enemy]}=arena([x]);
+    hero.stamina=stamina;
+    b.updateRoutes();
+    if (x===11) b.select(enemy.position);
+    else assert.ok(b.planStrike(enemy));
+    assert.equal(b.attackKey,expected);
+  }
 });

@@ -7,6 +7,7 @@ const playable = tiles.filter(t => !t.object);
 // A compact five-enemy fixture near the new starting point.
 function originalBattle() {
   const battle = new Battle(5);
+  battle.revealed.push('rear'); // Fixed roster for isolated combat tests.
   const positions = [[8, 22], [0, 19], [8, 23], [6, 21], [7, 24]];
   positions.forEach(([x,y], i) => battle.units[i + 3].position = tileAt(x,y).id);
   battle.beginTurn();
@@ -112,8 +113,8 @@ test('preview and target cycling are reversible and never damage a unit', () => 
   assert.deepEqual(battle.targets, [ana, bob, dana]);
   battle.select(ana.position);
   assert.equal(battle.forecast.target,ana);
-  assert.equal(battle.forecast.damage,30);
-  assert.equal(battle.forecast.after,10);
+  assert.equal(battle.forecast.damage,40);
+  assert.equal(battle.forecast.after,0);
   battle.cycleTarget(-1);
   assert.equal(battle.forecast.target, dana);
   battle.cycleTarget(1);
@@ -157,7 +158,7 @@ test('strike then move through the opened tile, undoing only the move', () => {
   battle.undo();
   assert.equal(battle.position,start);
   assert.equal(battle.actions,2);
-  assert.equal(battle.active.stamina,155);
+  assert.equal(battle.active.stamina,150);
   assert.equal(bob.hp,0);
   assert.equal(battle.move(), undefined);
   assert.equal(battle.strike(), undefined);
@@ -186,6 +187,7 @@ test('move then strike, with cancellation and undo only before committing damage
     if (undo) b.undo();
   }
   b.select(ana.position);
+  assert.ok(b.chooseAttack("normal"));
   assert.equal(b.strike().damage, 30);
   b.undo();
   assert.equal(b.position, destination);
@@ -446,7 +448,7 @@ test('the full team and all walkers share a round, including after casualties', 
   assert.equal(b.turn,4);
 });
 
-test('the 64 by 32 sketch defines blocked cliffs, three trios and four exits', () => {
+test('the 64 by 32 sketch defines blocked cliffs, three hordes and four exits', () => {
   const b = new Battle();
   assert.equal(tiles.length,64*32);
   assert.equal(tiles.filter(t => t.object === 'ridge').length,619);
@@ -454,57 +456,8 @@ test('the 64 by 32 sketch defines blocked cliffs, three trios and four exits', (
   assert.equal(b.units.length,12);
   const routes = routesFrom(start,tiles.length);
   assert.ok(tiles.filter(t => t.object === 'ridge').every(t => !routes.has(t.id)));
-  for (const [x,y] of [[7,16],[17,19],[14,19],[31,15],[45,15]]) b.checkAmbush(tileAt(x,y).id);
-  assert.deepEqual(b.pendingAmbushes,[]);
-  for (const [x,y] of [[11,21],[40,20],[25,22]]) {
-    b.position = tileAt(x,y).id;
-    b.checkAmbush(b.position);
-    const rush = b.endTurn({pauseForAmbush:true});
-    assert.equal(rush.length,3);
-    assert.equal(rush[1].steps[0],tileAt(x,y-3).id);
-    for (const {unit,steps} of rush) {
-      assert.equal(steps.length,3);
-      const distance = id => Math.abs(tiles[id].x-x) + Math.abs(tiles[id].y-y);
-      assert.ok(steps.every((id,i) => !i || distance(id) < distance(steps[i-1])));
-      assert.equal(unit.position,steps.at(-1));
-      assert.equal(unit.actions,0);
-      assert.ok(steps.every((id,i) => !tiles[id].object && (!i || inReach(steps[i-1],id))));
-    }
-    b.endTurn();
-    while (b.active.enemy) b.endTurn();
-    b.checkAmbush(tileAt(x,y).id);
-    assert.deepEqual(b.pendingAmbushes,[]);
-  }
-  assert.deepEqual(b.revealed,[0,2,1]);
-  assert.equal(b.units.length,21);
-});
-
-test('an intermediate step triggers an ambush once and avoids occupied spawn tiles', () => {
-  const b = new Battle();
-  b.units[1].position = tileAt(21,16).id;
-  b.position = tileAt(24,22).id;
-  b.beginTurn();
-  b.select(tileAt(26,22).id);
-  assert.ok(b.chooseMovement(1));
-  b.move();
-  assert.deepEqual(b.revealed,[]);
-  assert.deepEqual(b.pendingAmbushes,[1]);
-  assert.equal(b.units.length,12);
-  assert.equal(b.actions,2);
-  b.select(tileAt(28,22).id);
-  assert.ok(b.chooseMovement(1));
-  b.move();
-  assert.equal(b.units.length,12);
-  assert.equal(b.position,tileAt(28,22).id);
-  assert.ok(b.rest());
-  assert.equal(b.units.length,12);
-  b.endTurn();
-  assert.deepEqual(b.revealed,[1]);
-  assert.equal(b.units.at(-2).position,tileAt(27,19).id);
-  assert.equal(b.active.name,'Raul');
-  assert.equal(b.canUndo,false);
-  assert.equal(new Set(b.living.map(u=>u.position)).size,15);
-  assert.ok(b.living.every(u=>!tiles[u.position].object));
+  assert.deepEqual(Object.keys(b.mission.traps),['rear','pack','exit']);
+  assert.deepEqual(b.warnings,[]);
 });
 
 test('taking a pack, striking and moving use three actions', () => {
@@ -522,45 +475,4 @@ test('taking a pack, striking and moving use three actions', () => {
   assert.ok(b.move());
   assert.equal(b.hasPack,true);
   assert.equal(b.actions,0);
-});
-
-test('a bonus approach stops adjacent, grants no strike and preserves the normal enemy phase', () => {
-  const b = new Battle(1);
-  b.position = tileAt(11,19).id;
-  b.beginTurn();
-  const survivor = b.active;
-  b.checkAmbush(b.position);
-  const rush = b.endTurn({pauseForAmbush:true});
-  assert.equal(rush[1].steps.length,1);
-  assert.equal(survivor.hp,100);
-  assert.equal(b.active,survivor);
-  assert.equal(b.actions,0);
-  for (let i=0;i<4;i++) b.endTurn();
-  assert.equal(b.active,rush[0].unit);
-  assert.equal(b.turn,1);
-  assert.equal(b.actions,2);
-  assert.equal(b.pursue().length,2);
-  b.endTurn();
-  assert.equal(b.active,rush[1].unit);
-  assert.ok(b.targets.includes(survivor));
-});
-
-test('undo retracts only the triggers from the reversed move',()=>{
-  const b = new Battle(1);
-  b.position = tileAt(24,22).id;
-  b.beginTurn();
-  const cross = () => { b.select(tileAt(26,22).id); b.move(); };
-  cross();
-  assert.deepEqual(b.pendingAmbushes,[1]);
-  b.undo();
-  assert.deepEqual(b.pendingAmbushes,[]);
-  cross();
-  b.select(tileAt(24,22).id);
-  b.move();
-  assert.deepEqual(b.pendingAmbushes,[1]);
-  b.undo();
-  assert.deepEqual(b.pendingAmbushes,[1]);
-  b.endTurn();
-  assert.equal(b.units.length,7);
-  assert.deepEqual(b.revealed,[1]);
 });

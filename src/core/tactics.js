@@ -4,7 +4,7 @@ import { meadow, escape } from './missions.js';
 
 // The original public helpers default to Meadow Ridge for map tools.
 export const { width:size, rows, packId, bonusPackId, survivors, tiles, tileAt } = meadow;
-const { deployment, ambush } = meadow;
+const { deployment, traps } = meadow;
 export const stride = balance.survivor.movement.length;
 export const start = survivors[0].position;
 export const initialZombieCount = deployment.length;
@@ -41,7 +41,7 @@ export function routesFrom(origin, limit = stride, occupied = new Set(), board =
 }
 
 // Extra enemies requested on the briefing screen use random empty tiles.
-const reserved = new Set([...deployment, ...ambush.flat(), packId, bonusPackId]);
+const reserved = new Set([...deployment, ...Object.values(traps).flat(), packId, bonusPackId]);
 const spawnTiles = tiles.filter(tile => !reserved.has(tile.id) && !tile.exit && !tile.object && survivors.every(unit => {
   const origin = tiles[unit.position];
   return (tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 > safeRadius ** 2;
@@ -54,7 +54,8 @@ export function clampZombieCount(count) {
 }
 
 function zombie(i, position) {
-  return { name: 'Zombie ' + (zombieNames[i] ?? String(i + 1)),
+  const cycle = Math.floor(i / zombieNames.length) + 1;
+  return { name: 'Zombie ' + zombieNames[i % zombieNames.length] + (cycle > 1 ? cycle : ''),
     position, enemy: true, actions: 0, facing: -1, hp: balance.zombie.hp, maxHp: balance.zombie.hp };
 }
 
@@ -67,6 +68,8 @@ export function createSquad(count = initialZombieCount, random = Math.random, mi
     const position = deployment[i] ?? available.splice(Math.floor(random() * available.length), 1)[0].id;
     units.push(zombie(i, position));
   }
+  if (mission.startStamina != null) units[0].stamina = mission.startStamina;
+  if (mission.triggerId) units.slice(1).forEach((unit,i)=>unit.id = 'hall_' + (i+1));
   return units;
 }
 
@@ -101,10 +104,14 @@ export class Battle {
     this.arrivals = [];
     this.emerging = [];
     this.waveTurn = 0;
+    this.eligibleTurn = mission.triggerId ? null : 1;
+    this.breathCue = false;
+    this.cues = [];
     this.deferred = [];
     this.retryPass = null;
     this.turn = 1;
     this.revealed = [];
+    this.pendingTraps = [];
     this.hasPack = false;
     this.hasBonusPack = false;
     this.units = createSquad(count, random, mission);
@@ -117,23 +124,34 @@ export class Battle {
     return new Battle(undefined, undefined, escape);
   }
 
+  get waveState() {
+    return this.waveTurn ? 'resolved' : this.eligibleTurn == null ? 'hidden' : 'warned';
+  }
+
   get warnings() {
-    return this.waveTurn ? [] : this.mission.warnings;
+    if (this.mission.traps) {
+      return [...new Set(this.pendingTraps.flatMap(key=>this.mission.traps[key]))];
+    }
+    return this.waveState === 'warned' ? this.mission.warnings : [];
   }
 
   spawnAt(id) {
     const unit = zombie(this.units.length - this.mission.survivors.length, id);
+    if (this.mission.traps) unit.alerted = true;
     this.arrivals.push(id);
     this.units.push(unit);
     return unit;
   }
 
   resolveWave() {
-    if (!this.warnings.length) return;
+    if (!this.warnings.length || this.turn < this.eligibleTurn) return;
     const occupied = new Set(this.living.map(unit => unit.position));
     this.emerging = this.warnings.filter(id => !occupied.has(id)).map(id => this.spawnAt(id));
-    // The wave consumes every site, including those blocked by living units.
-    this.waveTurn = this.turn;
+    // Occupied sites expire with the rest of their wave.
+    if (this.mission.traps) {
+      this.revealed.push(...this.pendingTraps);
+      this.pendingTraps = [];
+    } else this.waveTurn = this.turn;
   }
 
   // Keep unit identities stable even when someone earlier in the order dies.
@@ -167,7 +185,6 @@ export class Battle {
     if (!this.active.enemy) this.active.endStamina = null;
     this.active.lastTarget = null;
     this.undoState = null;
-    this.pendingAmbushes = [];
     this.resetSelection();
     this.updateRoutes();
   }
@@ -367,6 +384,22 @@ export class Battle {
       if (attack.second) attack.second.position = attack.displacement[1];
       target.position = attack.second ? attack.displacement[0] : attack.displacement.at(-1);
     }
+    if (this.mission.triggerId) {
+      const victim = defense ? this.active : target;
+      const damaged = defense ? defense.counter > 0 : hit.damage > 0;
+      const pushed = attack?.displacement.length > 0;
+      if (this.waveState === 'hidden' && ((victim.id === this.mission.triggerId && (damaged || pushed)) ||
+          attack?.second?.id === this.mission.triggerId)) {
+        this.eligibleTurn = this.turn + 1;
+        this.cues.push("That stirred up something in the next room. I'll hold the doorway.");
+      }
+      const hero = this.units[0];
+      if (!victim.hp && !this.breathCue && this.living.some(u=>u.enemy) &&
+          !this.living.some(u=>u.enemy && inReach(hero.position,u.position,this.mission))) {
+        this.breathCue = true;
+        this.cues.push("Let them come to me. I can catch my breath.");
+      }
+    }
     this.updateRoutes();
     return hit;
   }
@@ -403,62 +436,18 @@ export class Battle {
   pickUp() {
     if (!this.canPickUp) return false;
     this.spend(1);
-    if (this.position === this.mission.packId) this.hasPack = true;
-    else this.hasBonusPack = true;
+    if (this.position === this.mission.packId) {
+      this.hasPack = true;
+      this.warnTrap('pack');
+    } else this.hasBonusPack = true;
     this.updateRoutes();
     return true;
   }
 
-  reveal(index) {
-    if (this.revealed.includes(index)) return [];
-    this.revealed.push(index);
-    const first = this.units.length;
-    const occupied = new Set(this.living.map(u => u.position));
-    for (let id of this.mission.ambush[index]) {
-      // A survivor or roaming walker may already be on the original marker.
-      if (occupied.has(id)) {
-        const origin = this.tiles[id];
-        const free = this.tiles.filter(t => !t.object && !t.exit && !occupied.has(t.id) &&
-          t.id !== this.mission.packId && t.id !== this.mission.bonusPackId);
-        const nearest = free.reduce((best,t) =>
-          distanceSquared(t,origin) < distanceSquared(best,origin) ? t : best);
-        id = nearest.id;
-      }
-      occupied.add(id);
-      this.units.push(zombie(this.units.length - this.mission.survivors.length, id));
-    }
-    return this.units.slice(first);
-  }
-
-  // Record crossings in path order. No walkers exist until the survivor finishes acting.
-  checkAmbush(id) {
-    if (this.active.enemy) return;
-    this.mission.ambush.forEach((group,index) => {
-      if (this.revealed.includes(index) || this.pendingAmbushes.includes(index)) return;
-      if (distanceSquared(this.tiles[id],this.tiles[group[1]]) <= this.mission.ambushRadius**2) {
-        this.pendingAmbushes.push(index);
-      }
-    });
-  }
-
-  resolveAmbushes() {
-    const target = this.position;
-    const walkers = this.pendingAmbushes.flatMap(index => this.reveal(index));
-    this.pendingAmbushes = [];
-
-    return walkers.map(unit => {
-      const steps = [unit.position];
-      const blocked = new Set(this.living.map(u => u.position));
-      for (let i = 0; i < this.mission.ambushSteps; i++) {
-        const routes = routesFrom(unit.position, 1, blocked, this.mission);
-        const step = closerStep(unit.position, routes, [target], this.tiles);
-        if (step == null) break;
-        unit.facing = stepFacing(unit.position, step, this.tiles);
-        unit.position = step;
-        steps.push(step);
-      }
-      return { unit, steps };
-    });
+  warnTrap(key) {
+    if (!this.mission.traps?.[key].length || this.revealed.includes(key) || this.pendingTraps.includes(key)) return;
+    this.pendingTraps.push(key);
+    if (key === 'rear' && this.units[0].hp) this.cues.push(this.mission.hordeLine);
   }
 
   move() {
@@ -476,8 +465,11 @@ export class Battle {
     this.facing = stepFacing(steps.at(-2),this.position,this.tiles);
     this.spend(actionCost,move?.cost);
     if (!actor.enemy) {
-      this.undoState = { previous, pending:[...this.pendingAmbushes] };
-      for (const id of path) this.checkAmbush(id);
+      this.undoState = { previous, pending:[...this.pendingTraps] };
+      const { exits, exitRadius } = this.mission;
+      if (exits && path.some(id=>exits.some(exit=>distanceSquared(this.tiles[id],exit) <= exitRadius**2))) {
+        this.warnTrap('exit');
+      }
     }
     this.updateRoutes();
     return steps;
@@ -488,7 +480,7 @@ export class Battle {
   undo() {
     if (!this.canUndo) return;
     Object.assign(this.active,this.undoState.previous);
-    this.pendingAmbushes = this.undoState.pending;
+    this.pendingTraps = this.undoState.pending;
     this.undoState = null;
     this.resetSelection();
     this.updateRoutes();
@@ -496,8 +488,8 @@ export class Battle {
 
   get detected() {
     const origin = this.tiles[this.position];
-    return this.living.filter(unit => !unit.enemy &&
-      distanceSquared(origin,this.tiles[unit.position]) <= this.mission.detectionRadius ** 2);
+    return this.living.filter(unit => !unit.enemy && (this.active.alerted ||
+      distanceSquared(origin,this.tiles[unit.position]) <= this.mission.detectionRadius ** 2));
   }
 
   get prey() {
@@ -536,26 +528,18 @@ export class Battle {
     return this.deferred.shift();
   }
 
-  endTurn({ pauseForAmbush = false } = {}) {
+  endTurn() {
     if (this.outcome) return;
-    // Resolve unused AP at the final position before a pending ambush changes adjacency.
+    // Resolve unused AP at the final position before a wave changes adjacency.
     if (!this.active.enemy) {
       this.active.stamina += this.passRecovery;
       // Reactions can spend more stamina before the next personal turn.
       this.active.endStamina = this.active.stamina;
     }
     this.active.actions = 0;
-    if (this.pendingAmbushes.length) {
-      this.undoState = null;
-      this.resetSelection();
-      this.routes.clear();
-      const moves = this.resolveAmbushes();
-      // Keep the speaker active until the animation hands control to the next unit.
-      if (pauseForAmbush && moves.length) return moves;
-    }
     this.emerging = [];
     let next = this.retryPass ? this.living.find(u => !u.enemy) : this.upcoming(1);
-    // Resolve the wave just before initiative wraps back to Finn.
+    // All newly spawned walkers act before the next survivor round.
     if (!next.enemy && this.warnings.length && this.units.indexOf(next) <= this.units.indexOf(this.active)) {
       this.resolveWave();
       next = this.upcoming(1);
@@ -568,6 +552,7 @@ export class Battle {
         return;
       }
       this.turn++;
+      if (this.turn === this.mission.rearTurn) this.warnTrap('rear');
       for (const unit of this.living) if (!unit.enemy) addDailyFatigue(unit);
     }
     this.active = next;

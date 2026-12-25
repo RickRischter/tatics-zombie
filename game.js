@@ -6,15 +6,15 @@ import { TacticalCamera, setCameraActive, contact } from './src/rendering/camera
 import { setGrassActive } from './src/art/objects/tall-grass.js';
 import { addVoices, resetVoices, updateVoices, stopVoices } from './src/audio/zombies/moans.js';
 import { setStepsActive } from './src/audio/footsteps/steps.js';
-import { pace, ambushSpeech } from './src/core/meadow-ridge.js';
+import { pace } from './src/core/meadow-ridge.js';
 import { Arrival } from './src/rendering/arrival.js';
 import { setupSaveMenu } from './src/save-menu.js';
 import { platform } from './bootstrap.js';
 import { unlockAudio, playImpact, playStep } from './src/audio/impact.js';
 import { setWindActive, cycleWind } from './src/audio/environment/wind/wind.js';
 import { opening } from './src/rendering/opening.js';
-import { missions, meadow, escape } from './src/core/missions.js';
-import { Battle, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
+import { missions, meadow, escape, nextTutorial } from './src/core/missions.js';
+import { Battle, initialZombieCount, clampZombieCount } from './src/core/tactics.js';
 import { Field, zoomLevels, pinchStep } from './src/rendering/field.js';
 import { survivor, zombieSprite, zombieLook } from './src/art/index.js';
 
@@ -122,7 +122,13 @@ function resetBoardInput() {
   boardPointers.clear();
   canvas.style.cursor = 'grab';
 }
-let selectedCount = initialZombieCount;
+const progressKey = 'tatics-zombie.completedTutorials';
+const completed = new Set();
+let nextMission = null;
+try {
+  const ids = JSON.parse(localStorage.getItem(progressKey));
+  if (Array.isArray(ids)) for (const id of ids) completed.add(id);
+} catch { /* Keep progress in memory when storage is unavailable. */ }
 let selectedMission = escape;
 
 function selectMission(mission) {
@@ -182,7 +188,7 @@ platform.initialize(syncOrientation, () => Boolean(battle || !result.hidden));
 syncOrientation();
 
 function canAct() {
-  return missionBanner.hidden && !arrival && !portraitPhone.matches && battle && !walk && !effect && !field.ambush && field.pickup == null && !battle.active.enemy && !battle.outcome;
+  return missionBanner.hidden && !arrival && !portraitPhone.matches && battle && !walk && !effect && field.pickup == null && !battle.active.enemy && !battle.outcome;
 }
 
 function positionTags() {
@@ -273,7 +279,9 @@ function updateGoal() {
   byId('restart').hidden = !battle;
   const collected = !needsPack || !!battle?.hasPack;
   const extracted = collected && alive.length > 0 && exited === alive.length;
-  const goal = !needsPack ? mission.objective : (battle?.hasBonusPack ? '★ ' : '') +
+  const warning = mission.triggerId && battle?.waveState === 'warned';
+  const goal = warning ? (battle.turn < battle.eligibleTurn ? '3 incoming · After your next turn' :
+    battle.active.enemy ? '3 incoming · This enemy phase' : '3 incoming · After this turn') : !needsPack ? mission.objective : (battle?.hasBonusPack ? '★ ' : '') +
     (collected ? mission.objective + ' · ' + exited + '/' + alive.length : mission.packObjective);
   const caption = byId('wave-count');
   if (caption.textContent !== goal) caption.textContent = goal;
@@ -356,6 +364,11 @@ function refresh(armedChoice = null) {
     else if (battle.routes.size) hint = 'Choose a blue tile or a walker';
     else hint = 'End the turn to rest';
   }
+  if (battle.mission.triggerId && battle.waveState === 'warned' && !selected && !battle.active.enemy) {
+    hint = 'Stay in the hallway to face them one at a time.';
+  } else if (battle.pendingTraps.length && !selected && !battle.active.enemy) {
+    hint = battle.warnings.length + ' clouds · Reinforcements this enemy phase';
+  }
   byId('hint').textContent = hint;
 }
 
@@ -395,13 +408,6 @@ function zoomLabel() {
   zoom.innerHTML = '<i>' + icon(widestNext ? 'minus' : 'plus') + '</i><span class="zoom-level">' + level + '/' + zoomLevels.length + '</span>';
 }
 
-function setZombieCount(count) {
-  selectedCount = clampZombieCount(count);
-  byId('zombie-count').textContent = selectedCount;
-  byId('less').disabled = selectedCount <= 1;
-  byId('more').disabled = selectedCount >= maxZombieCount;
-}
-
 function openBattleMenu(replay = false) {
   dismissMissionBanner(false);
   resetBoardInput();
@@ -410,7 +416,8 @@ function openBattleMenu(replay = false) {
   byId('outcome').textContent = replay ? (win ? 'Mission complete' : 'Mission failed') : 'Meadow Ridge';
   byId('outcome').classList.toggle('defeat', replay && !win);
   byId('summary').textContent = replay
-    ? (selectedMission === escape ? (win ? 'Finn outran the horde.' : 'The horde caught Finn.') :
+    ? (selectedMission.indoor ? battle.units[0].name + (win ? ' made it out.' : ' was overrun.') :
+      selectedMission === escape ? (win ? 'Finn outran the horde.' : 'The horde caught Finn.') :
       win ? 'The supplies made it to camp.' : 'Nobody made it back to camp.')
     : 'Dusk is closing in. Finn, Raul and Lia are carrying supplies back to camp along the ridge.';
   const info = byId('mission-info');
@@ -432,17 +439,24 @@ function openBattleMenu(replay = false) {
     info.append(label,detail);
   }
   info.classList.toggle('stats-view', replay);
-  document.querySelector('.wave-selector').hidden = replay;
+  nextMission = win ? nextTutorial(battle.mission,completed) : null;
+  if (nextMission) {
+    completed.add(battle.mission.id);
+    try { localStorage.setItem(progressKey,JSON.stringify([...completed])); }
+    catch { /* The current session still tracks completed tutorials. */ }
+    byId('next-label').textContent = 'Next · ' + nextMission.name;
+  }
+  byId('continue-mission').hidden = !nextMission;
+  byId('again').classList.toggle('action',!nextMission);
   byId('start-label').textContent = replay ? 'Play Again' : 'Start Mission';
-  setZombieCount(replay ? battle.zombieCount : initialZombieCount);
   result.hidden = false;
   syncMenuInteractivity();
-  byId('again').focus({ preventScroll: true });
+  byId(nextMission ? 'continue-mission' : 'again').focus({ preventScroll: true });
 }
 
 function startGame(count = initialZombieCount) {
   if (platform.applyUpdate(clampZombieCount(count),selectedMission.id)) return;
-  const next = selectedMission === escape ? Battle.escape() : new Battle(count);
+  const next = new Battle(count,Math.random,selectedMission);
   showBattle({ battle: next, openingScene: true });
 }
 
@@ -464,7 +478,7 @@ function showBattle({ battle: next, camera, openingScene = false }) {
   result.hidden = true;
   clearPanels();
   field.emergence = 0;
-  field.ambush = field.pickup = field.cursor = field.hover = null;
+  field.pickup = field.cursor = field.hover = null;
   resetVoices(battle.units);
   syncMenuInteractivity();
   damage.hidden = true;
@@ -476,10 +490,11 @@ function showBattle({ battle: next, camera, openingScene = false }) {
   showOrder();
   field.termites.colonies.clear();
   director.reset();
-  field.zoomLevel = camera?.zoomLevel ?? pace.zoom;
+  field.zoomLevel = camera?.zoomLevel ?? (battle.mission.indoor ? zoomLevels.length-1 : pace.zoom);
   field.resize(battle);
   if (camera) field.pan(camera.panX, camera.panY);
-  if (battle.active.enemy && !battle.emerging.length) enemyAction();
+  if (!arrival && battle.cues.length) showCue();
+  else if (battle.active.enemy && !battle.emerging.length) enemyAction();
   zoomLabel();
   refresh();
   canvas.focus({ preventScroll: true });
@@ -487,11 +502,17 @@ function showBattle({ battle: next, camera, openingScene = false }) {
 
 function finishArrival() {
   if (!arrival) return;
+  const cue = arrival.cue;
   arrival = null;
+  byId('speech').hidden = true;
   byId('arrival').hidden = true;
   game.classList.remove('cinematic');
   syncMenuInteractivity();
-  if (battle.mission.overview) field.overview();
+  if (cue) {
+    field.centerOn(battle.position);
+    if (battle.active.enemy) enemyAction();
+  } else if (battle.mission.indoor) field.centerOn(battle.mission.openingFocus);
+  else if (battle.mission.overview) field.overview();
   else {
     field.centerOn(battle.position);
     showMissionBanner();
@@ -501,7 +522,6 @@ function finishArrival() {
 byId('skip-intro').onclick = finishArrival;
 function advanceDialogue() {
   if (arrival) arrival.next();
-  else if (field.ambush) field.ambush.dismissed = true;
 }
 byId('speech').onclick = advanceDialogue;
 
@@ -510,38 +530,6 @@ function showDialogue(unit, text) {
   byId('speaker-name').textContent = unit.name;
   byId('line').textContent = text;
   byId('speech').hidden = false;
-}
-
-function startAmbush(moves) {
-  addVoices(moves.map(move => move.unit));
-  director.show(battle.position,true);
-  field.ambush = { moves, elapsed: 0, dismissed: false };
-  for (const move of moves) move.progress = 0;
-  const lines = ambushSpeech.lines;
-  game.classList.add('cinematic');
-  byId('arrival').hidden = false;
-  byId('skip-intro').hidden = true;
-  showDialogue(battle.active, lines[Math.floor(Math.random()*lines.length)]);
-}
-
-// Play the rush between the end of this turn and the next unit’s activation.
-function animateAmbush(dt) {
-  const rush = field.ambush;
-  rush.elapsed += dt;
-  let moving = false;
-  for (const move of rush.moves) {
-    const before = Math.floor(move.progress);
-    move.progress = Math.min(move.steps.length-1, rush.elapsed*pace.walk);
-    for (let i = before+1; i <= move.progress; i++) playStep(battle.tiles[move.steps[i]], true);
-    if (move.progress < move.steps.length-1) moving = true;
-  }
-  if (moving || (!rush.dismissed && rush.elapsed < ambushSpeech.seconds)) return;
-  field.ambush = null;
-  game.classList.remove('cinematic');
-  byId('speech').hidden = byId('arrival').hidden = true;
-  advance();
-  refresh();
-  canvas.focus({ preventScroll: true });
 }
 
 class Briefing {
@@ -560,7 +548,11 @@ function arrivalFrame(dt) {
     const unit = battle.units[index];
     if (unit) playStep(battle.tiles[id], unit.enemy, index % 2 * .065);
   })) return finishArrival();
-  if (battle.mission.overview) field.overview();
+  if (arrival.cue && battle.mission.traps) {
+    field.centerOn(battle.units[0].position);
+  } else if (battle.mission.indoor) {
+    field.centerOn(arrival.cue && battle.waveState === 'warned' ? battle.mission.waveFocus : battle.mission.openingFocus);
+  } else if (battle.mission.overview) field.overview();
   else {
     const focus = director.focus(arrival.focus(field.positions));
     field.pan(focus.x, focus.y);
@@ -617,16 +609,17 @@ function advance() {
   resetBoardInput();
   // Skip blocked walkers synchronously, before updating the visible turn order.
   do {
-    const moves = battle.endTurn({ pauseForAmbush:true });
-    if (moves) return startAmbush(moves);
+    battle.endTurn();
     director.turn(battle);
   } while (battle.active.enemy && !battle.outcome && !battle.emerging.length && !startEnemyAction());
   field.hover = null;
   showOrder();
+  if (battle.cues.length) showCue();
   if (battle.emerging.length) {
     field.emergence = 0;
     addVoices(battle.emerging);
-    if (battle.mission.overview && field.zoomLevel <= 2) field.overview();
+    if (battle.mission.triggerId) field.centerOn(battle.mission.waveFocus);
+    else if (battle.mission.overview && field.zoomLevel <= 2) field.overview();
   }
 }
 
@@ -642,12 +635,23 @@ function strike() {
   if (!hit.after || !battle.active.hp) showOrder();
 }
 
+function showCue() {
+  director.reset();
+  arrival = new Briefing(battle.cues.splice(0));
+  arrival.cue = true;
+  game.classList.add('cinematic');
+  byId('arrival').hidden = false;
+  byId('skip-intro').hidden = true;
+  syncMenuInteractivity();
+}
+
 function finishStrike() {
   effect = null;
   damage.hidden = true;
   if (battle.outcome) {
     openBattleMenu(true);
-  } else if (battle.active.enemy) enemyAction();
+  } else if (battle.cues.length) showCue();
+  else if (battle.active.enemy) enemyAction();
   refresh();
 }
 
@@ -752,14 +756,23 @@ function cycle(direction) {
 
 previousTarget.onclick = () => cycle(-1);
 nextTarget.onclick = () => cycle(1);
-byId('again').onclick = () => { unlockAudio(); startGame(selectedCount); };
-byId('more').onclick = () => setZombieCount(selectedCount + 1);
-byId('less').onclick = () => setZombieCount(selectedCount - 1);
+function continueMission() {
+  if (!nextMission || result.hidden) return;
+  const destination = nextMission;
+  nextMission = null;
+  selectMission(destination);
+  if (destination === meadow) {
+    returnToTitle();
+    openBattleMenu();
+  } else startGame();
+}
+byId('continue-mission').onclick = continueMission;
+byId('again').onclick = () => { unlockAudio(); startGame(); };
 byId('exit').onclick = returnToTitle;
 function playMission() {
   unlockAudio();
   requestLandscape();
-  if (selectedMission === escape) startGame();
+  if (selectedMission !== meadow) startGame();
   else openBattleMenu();
 }
 byId('play').onclick = playMission;
@@ -883,7 +896,7 @@ document.addEventListener('keydown', event => {
   if (portraitPhone.matches) return;
   if (battle || event.key === 'Enter' || event.key === ' ') unlockAudio();
   if (!missionBanner.hidden) return;
-  if (arrival || (field.ambush && !options.open)) {
+  if (arrival) {
     if (['Escape','Enter',' '].includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) {
@@ -900,17 +913,14 @@ document.addEventListener('keydown', event => {
   }
   if (event.target.tagName === 'BUTTON' && ['Enter',' '].includes(event.key)) return;
   if (!result.hidden) {
-    if (!battle && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      event.preventDefault();
-      playUI('confirm');
-      setZombieCount(selectedCount + (event.key === 'ArrowLeft' ? -1 : 1));
-    } else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       event.preventDefault();
       returnToTitle();
     } else if (event.key === 'Enter' && !event.repeat) {
       event.preventDefault();
       playUI('confirm');
-      startGame(selectedCount);
+      if (nextMission) continueMission();
+      else startGame();
     }
     return;
   }
@@ -1044,8 +1054,7 @@ function frame(now) {
       damage.style.left = Math.max(46, Math.min(canvas.clientWidth - 46, point.x)) + 'px';
       damage.style.top = Math.max(48, point.y - 30 * (effect.progress - .23)) + 'px';
     }
-  } else if (field.ambush) {
-    animateAmbush(dt);
+
   } else if (walk) {
     const before = Math.floor(walk.progress);
     walk.progress += dt * pace.walk;

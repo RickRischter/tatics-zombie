@@ -76,11 +76,12 @@ export function setupSaveMenu({ getBattle, field, resetInput, resume, notice }) 
     if (dialog.open) open('Quick save updated.');
     else notice('Turn ' + battle.turn + ' saved');
   }
-  function load(text, imported = false) {
+  function load(text, imported = false, startupLoad = false) {
     if (!text) return open('No save found.');
     let restored;
     try { restored = decode(text); }
     catch (error) {
+      if (startupLoad) return;
       return open(error instanceof SyntaxError ? 'Invalid JSON file.' : error.message);
     }
     if (games.open) games.close();
@@ -153,8 +154,7 @@ export function setupSaveMenu({ getBattle, field, resetInput, resume, notice }) 
       if (read(preferenceKey) !== 'true') return;
       const key = startupSlot(localStorage);
       const saved = read(key);
-      if (saved) load(saved);
-      else if (key !== slotKey) open('Startup save missing. Choose another save.');
+      if (saved) load(saved, false, true);
     },
   };
 }

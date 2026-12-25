@@ -2,7 +2,7 @@ import { balance } from './fatigue.js';
 
 // One character per pixel of meadow-ridge-v3.png, zero-based [x,y].
 // ^ impassable slope, # obstacle, . grass, R road, E extraction
-// H survivor, Z visible walker, A hidden walker
+// H survivor, Z visible walker, P yellow pack, B optional blue pack
 export const layout = [
   '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^............EEEE......',
   '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^............RRRR......',
@@ -19,15 +19,15 @@ export const layout = [
   '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^.^.....#....##...RRRR......',
   '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^......#....#.#.#...RRRR......',
   '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^..^...#....#....#.....RRRR##....',
-  '.....^^.......^^^^^^^....^.^^..A....#........A.......#RZRR#.....',
-  '.......A...........^.A..#.....##...#....#.#...#...#..RRRRR#.#...',
-  '..#..#..#.#..#...#...#.....##...##..#..#A.#.........RRRRRR......',
-  '......#....A.#........#..#........A..........##.#..RRRRRR....#..',
-  '.#......##..#.#..A.#...#.A.........#.##..#..#.....RRRRRR#.......',
+  '.....^^.......^^^^^^^....^.^^.......#................#RZRR#.....',
+  '...................^....#.....##...#....#.#...#...#..RRRRR#.#...',
+  '..#..#..#.#..#...#...#.....##...##..#..#..#.........RRRRRR......',
+  '......#......#........#..#...................##.#..RRRRRR....#..',
+  '.#......##..#.#....#...#...........#.##..#..#.....RRRRRR#.......',
   '..#.#..#.......#.....#........#..#....#..........RRRRRR##.......',
   '....R#....#..#...#...........#................#.RRRRRRR....#..#.',
-  'RRHRRRRRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRZRRRRRRRRRRRRRRRR..........',
-  'RRRH#RRRRRRRRRZRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRRRRRRZRR...........',
+  'RRHRRRRRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRZRRRRRRRRRRRRRRRRB.........',
+  'RRRH#RRRRRRRRRZRRRRRRRRRRPRR#RRRRRRRRRRRRRRRRRRRRRZRR...........',
   'RRHR#RRRRRRRRRRR#RRRRRRRRRRZRRRRRRRRRRRRRRRRRRRRRRRR#...........',
   'RRRR.RRRRRRRRRRRRRRRRRRR#RRRRRRRRRRRRRRRRRRRRRRRRR###....#..#...',
   '####..#####RR#####..###..####.##..######..#####.###.............',
@@ -40,20 +40,12 @@ export const layout = [
 export const rows = layout.length;
 export const width = layout[0].length;
 export const idAt = ([x,y]) => y * width + x;
-export const pack = [25,23];
-export const bonusPack = [54,22];
+export const [pack] = markers('P');
+export const [bonusPack] = markers('B');
 export const bend = [52,21];
-export const ambushRadius = 3;
-export const ambushSteps = 2;
-export const ambushSpeech = {
-  seconds: 2.4,
-  lines: [
-    "Walkers! They’re coming out of the trees!",
-    "Watch our backs! There’s more behind us!",
-    "They’re closing in! Stay together!",
-    "Where did they come from? Keep moving!",
-  ],
-};
+export const rearTurn = 2;
+export const exitRadius = 20;
+export const hordeLine = "That's the horde I ran from! They've caught up with us!";
 export const detectionRadius = 8;
 export const pace = {
   autoEnd: 0.3,        // Seconds after actions finish
@@ -80,15 +72,11 @@ export const party = ['Finn','Raul','Lia'].map((name,i) => ({
 }));
 const alongRoute = ([x,y], [u,v]) => x - u || v - y;
 export const ahead = markers('Z').sort(alongRoute);
-// The second walker in each trio is the trigger.
-const hidden = markers('A').sort(alongRoute);
-export const ambush = [0,3,6].map(i => hidden.slice(i,i+3));
-
 export function terrain(x,y) {
   const mark = layout[y][x];
   const seed = (x*37 + y*71 + x*y*13) % 97;
   if (mark === '^') return { object: 'ridge', height: 11 + Math.floor((15-y)/6 + .55*Math.sin(x*.45) + .3*Math.cos(y*.85)) };
-  const dirt = 'REH'.includes(mark) || (mark === 'Z' && y <= 25);
+  const dirt = 'REHP'.includes(mark) || (mark === 'Z' && y <= 25);
   const tall = !dirt && y < 22 && x < 54 && x+y < 70;
   let object;
   if (mark === '#') {

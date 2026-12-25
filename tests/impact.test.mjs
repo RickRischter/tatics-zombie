@@ -16,7 +16,7 @@ globalThis.window={addEventListener:noop};
 globalThis.screen={};
 globalThis.matchMedia=()=>({matches:false,addEventListener:noop});
 import { test } from 'node:test';
-import { ambushSpeech } from '../src/core/meadow-ridge.js';
+import { hordeLine } from '../src/core/meadow-ridge.js';
 import { Battle, tileAt, packId } from '../src/core/tactics.js';
 
 test('board controls preview moves and attacks, play one impact and require explicit pack pickup', async t => {
@@ -47,11 +47,28 @@ test('board controls preview moves and attacks, play one impact and require expl
   });
   const begin = Battle.prototype.beginTurn;
   Battle.prototype.beginTurn = function () {
-    this.units[3].position = tileAt(3, 22).id;
+    if (!this.mission.waveMission) this.units[3].position = tileAt(3, 22).id;
     return begin.call(this);
   };
   try {
     await import('../game.js');
+    for (const name of ["Raul's Last Stand","Lia's Room"]) {
+      get('next-mission').onclick();
+      get('play').onclick();
+      assert.equal(current.mission.name,name);
+      assert.equal(field.zoomLevel,3);
+      get('skip-intro').onclick();
+      field.zoomLevel=1;
+      get('options').close=noop;
+      get('restart').onclick();
+      assert.equal(current.mission.name,name);
+      assert.equal(field.zoomLevel,3);
+      get('skip-intro').onclick();
+      field.draw(current,null,.016,null);
+      const point = field.screenPoint(current.position);
+      assert.equal(field.hit(point.x,point.y,[],current),current.position);
+      get('back').onclick();
+    }
     get('next-mission').onclick();
     get('play').onclick();
     get('again').onclick();
@@ -103,7 +120,7 @@ test('board controls preview moves and attacks, play one impact and require expl
     click();
     for (let t = 1040; t <= 1840; t += 80) frame(t);
     assert.equal(current.position, tileAt(4,22).id);
-    assert.equal(enemy.hp, 10);
+    assert.equal(enemy.hp, 0);
     assert.equal(sounds, 2);
 
     // Arrow navigation can cross any tile and plan a strike beyond movement range.
@@ -117,8 +134,8 @@ test('board controls preview moves and attacks, play one impact and require expl
     assert.equal(current.plannedEnemy,walker);
     assert.equal(current.path.length,4);
     assert.equal(get('attack-choices').childElementCount,5);
-    assert.equal(get('st-spent').style.width,'37.5%');
-    assert.equal(get('st-after').textContent,125);
+    assert.equal(get('st-spent').style.width,'40%');
+    assert.equal(get('st-after').textContent,120);
     assert.equal(field.cursor,walker.position);
     for (let i=0;i<23;i++) key('ArrowUp');
     assert.equal(field.cursor,tileAt(7,0).id);
@@ -201,47 +218,60 @@ test('board controls preview moves and attacks, play one impact and require expl
     assert.equal(get('wave-count').textContent, 'Reach the exit · 1/3');
     assert.equal(get('exit-status').textContent, '1/3');
 
-    // A trigger stays hidden until the player explicitly ends this survivor’s turn.
+    // A new round reveals the rear wave before Finn spends any actions.
     get('again').onclick();
     get('skip-intro').onclick();
     t.mock.timers.tick(4500);
+    for (const walker of current.units.slice(3)) walker.hp=0;
     current.endTurn();
-    current.position = tileAt(11,22).id;
-    current.beginTurn();
-    current.select(tileAt(11,21).id);
-    get('primary').onclick();
-    for (let t = 3840; t <= 4080; t += 80) frame(t);
-    assert.equal(get('speech').hidden,true);
-    assert.equal(current.actions,2);
-    assert.equal(current.units.length,12);
+    current.endTurn();
     key(' ');
-    assert.equal(current.actions,0);
-    assert.equal(current.units.length,15);
-    assert.equal(get('speech').hidden,false);
-    assert.equal(get('speaker-name').textContent,'Raul');
-    assert.ok(ambushSpeech.lines.includes(get('line').textContent));
+    frame(3840);
+    assert.equal(current.turn,2);
+    assert.equal(current.active.name,'Finn');
+    assert.equal(get('speaker-name').textContent,'Finn');
+    assert.equal(get('line').textContent,hordeLine);
+    assert.equal(current.units.length,12);
+    assert.equal(current.warnings.length,current.mission.traps.rear.length);
     key('Enter');
-    for (let t = 4160; t <= 4800; t += 80) frame(t);
+    frame(3920);
     assert.equal(get('speech').hidden,true);
-    assert.equal(current.units.at(-2).position,tileAt(11,20).id);
-    assert.equal(current.active.name,'Lia');
-    assert.equal(current.turn,1);
+    assert.equal(current.actions,3);
 
-    // Automatic end after a multi-action order resolves just once, after the walk finishes.
-    current.position = tileAt(24,22).id;
+    // Spending all three AP advances only after the walk finishes.
+    current.position=tileAt(24,22).id;
     current.beginTurn();
     current.select(tileAt(27,22).id);
     assert.ok(current.chooseMovement(3));
     get('primary').onclick();
-    for (let t=4880; t<=5520; t+=80) frame(t);
+    for (let t=4000;t<=4640;t+=80) frame(t);
     assert.equal(current.actions,0);
-    assert.equal(current.units.length,15);
-    assert.equal(get('speech').hidden,true);
-    for (let t=5600; t<=6000; t+=80) frame(t);
-    assert.equal(current.units.length,18);
-    assert.equal(get('speaker-name').textContent,'Lia');
-    assert.equal(get('speech').hidden,false);
-    assert.deepEqual(current.revealed,[0,1]);
+    assert.equal(current.active.name,'Finn');
+    for (let t=4720;t<=5040;t+=80) frame(t);
+    assert.equal(current.active.name,'Raul');
+    assert.equal(current.units.length,12);
+    assert.deepEqual(current.pendingTraps,['rear']);
+    get('back').onclick();
+    get('next-mission').onclick();
+    get('play').onclick();
+    let clock = 5040;
+    for (const name of ["Finn's Escape","Raul's Last Stand","Lia's Room"]) {
+      assert.equal(current.mission.name,name);
+      get('skip-intro').onclick();
+      const exit=current.tiles.find(t=>t.exit);
+      const from=[current.tileAt(exit.x-1,exit.y),current.tileAt(exit.x,exit.y+1)].find(t=>t&&!t.object);
+      current.position=from.id;
+      current.beginTurn();
+      current.select(exit.id);
+      get('primary').onclick();
+      for(let i=0;i<5;i++) frame(clock+=80);
+      assert.equal(get('continue-mission').hidden,false);
+      get('continue-mission').onclick();
+    }
+    assert.equal(get('outcome').textContent,'Meadow Ridge');
+    assert.equal(get('continue-mission').hidden,true);
+    get('again').onclick();
+    assert.equal(current.mission.name,'Meadow Ridge');
   } finally {
     Battle.prototype.beginTurn = begin;
   }

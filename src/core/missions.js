@@ -1,3 +1,4 @@
+import { rearHorde, yellowPackHorde, exitHorde } from './meadow-traps.js';
 import * as ridge from './meadow-ridge.js';
 import { balance } from './fatigue.js';
 
@@ -30,7 +31,7 @@ export function createEscapeMission(layout) {
   const markers = symbol => escapeBoard.tiles.filter(t => layout[t.y][t.x] === symbol).map(t => t.id);
 
   return {
-    ...escapeBoard, overview:true,
+    ...escapeBoard, overview:true, waveMission:true,
     id: 'finns-escape', name: "Finn's Escape", version: 1,
     objective: 'Reach the green exit.',
     dialogue: [
@@ -40,21 +41,86 @@ export function createEscapeMission(layout) {
     ],
     survivors: [{name:'Finn', hp:balance.survivor.hp, position:markers('F')[0], facing:1}],
     deployment: markers('Z'), warnings: markers('?'), detectionRadius: Infinity,
-    ambush: [],
   };
 }
 
 export const escape = createEscapeMission(escapeLayout);
 
+const ridgeBoard = board(ridge.layout, ridge.terrain);
+function sites(overlay) {
+  return ridgeBoard.tiles.filter(t=>overlay[t.y]?.[t.x]==='?' && !t.object).map(t=>t.id);
+}
+
 export const meadow = {
-  ...board(ridge.layout, ridge.terrain),
+  ...ridgeBoard,
   id: 'meadow-ridge', name: 'Meadow Ridge', version: 3,
   objective: 'Reach the exit', packObjective: 'Grab the backpack',
   packId: ridge.idAt(ridge.pack), bonusPackId: ridge.idAt(ridge.bonusPack),
   survivors: ridge.party.map(({at,...stats}) => ({...stats, position:ridge.idAt(at), facing:1})),
   deployment: ridge.ahead.map(ridge.idAt), warnings: [], detectionRadius: ridge.detectionRadius,
-  ambushRadius: ridge.ambushRadius, ambushSteps: ridge.ambushSteps,
-  ambush: ridge.ambush.map(group => group.map(ridge.idAt)),
+  traps: {rear:sites(rearHorde), pack:sites(yellowPackHorde), exit:sites(exitHorde)},
+  rearTurn:ridge.rearTurn, exitRadius:ridge.exitRadius, hordeLine:ridge.hordeLine,
+  exits:ridgeBoard.tiles.filter(t=>t.exit),
 };
 
-export const missions = [escape, meadow];
+
+// # masonry, S pantry shelves, digits are fixed actors in initiative order.
+export const raulLayout = [
+  '########?.....',
+  '########......',
+  '########......',
+  'R.123..DT..?.E',
+  '########......',
+  '########......',
+  '########?.....',
+];
+
+export const liaLayout = [
+  '#########',
+  '#SSS3SSS#',
+  '#SSS2SSS#',
+  '#SSS.ESS#',
+  '#SSS.SSS#',
+  '??L1..SS#',
+  '#########',
+];
+
+function house(layout, hero, id, name, dialogue) {
+  const map = board(layout, (x,y,mark)=>({
+    height:0, exit:mark==='E', mark, dirt:!'#S'.includes(mark),
+    object:mark==='#' ? 'wall' : mark==='S' ? 'shelf' : undefined,
+  }));
+  const find = mark => map.tiles.find(t=>t.mark===mark).id;
+  return {
+    ...map, id,name,version:1,dialogue,indoor:true,overview:true, waveMission:true,
+    objective:'Reach the green exit.', detectionRadius:Infinity,
+    survivors:[{name:hero, hp:balance.survivor.hp, position:find(hero[0]), facing:1}],
+    deployment:['1','2','3'].map(find),
+    warnings:map.tiles.filter(t=>t.mark==='?').map(t=>t.id),
+  };
+}
+
+export const raul = house(raulLayout,'Raul','raul_tutorial',"Raul's Last Stand",[
+  'They can only come at me one at a time in this hallway.',
+]);
+raul.triggerId = 'hall_1';
+raul.openingFocus = raul.tileAt(3,3).id;
+raul.waveFocus = raul.tileAt(8,3).id;
+
+export const lia = house(liaLayout,'Lia','lia_tutorial',"Lia's Room",[
+  "I'm exhausted. I can't fight them right now, but one strong shove might get me to the exit.",
+]);
+lia.startStamina = 50;
+lia.openingFocus = lia.tileAt(4,4).id;
+const tutorials = [escape, raul, lia];
+export const missions = [...tutorials, meadow];
+
+export function nextTutorial(current, completed) {
+  const start = tutorials.indexOf(current);
+  if (start < 0) return null;
+  for (let offset=1; offset<tutorials.length; offset++) {
+    const candidate = tutorials[(start+offset)%tutorials.length];
+    if (!completed.has(candidate.id)) return candidate;
+  }
+  return meadow;
+}

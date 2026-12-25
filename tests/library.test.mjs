@@ -77,6 +77,15 @@ test('named save workflow, startup selection and JSON import preserve Quick Save
     resume: state => { battle = state.battle; } });
   const click = id => ui[id].onclick();
   const submit = () => ui['game-editor'].onsubmit({ preventDefault() {} });
+  localStorage.setItem(autoKey,'true');
+  localStorage.setItem(startupKey,'tatics-zombie.save.missing');
+  menu.autoLoad();
+  assert.ok(!ui.options.open);
+  localStorage.setItem(startupKey,quickKey);
+  localStorage.setItem(quickKey,'{bad json');
+  menu.autoLoad();
+  assert.ok(!ui.options.open);
+  localStorage.clear();
   click('menu');
   click('save');
   const quick = localStorage.getItem(quickKey);

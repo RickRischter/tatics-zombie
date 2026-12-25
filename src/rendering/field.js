@@ -1,3 +1,4 @@
+import { houseTile, houseEdges } from '../art/objects/house.js';
 import { Termites, attackPose, drawStrike } from './animations.js';
 import { cameraSettings, contact } from './camera.js';
 import { drawTallGrass, grassRevision } from '../art/objects/tall-grass.js';
@@ -209,11 +210,12 @@ export class Field {
     if (this.land?.height !== this.worldHeight || this.mission !== battle.mission) {
       this.mission = battle.mission;
       this.order = [...tiles].sort((a,b) => a.x+a.y-b.x-b.y);
-      this.sceneryTiles = tiles.filter(t => t.object && t.object !== 'ridge');
+      this.sceneryTiles = this.mission.indoor ? [] : tiles.filter(t => t.object && t.object !== 'ridge');
       this.exits = tiles.filter(t => t.exit);
       this.land = surface(worldWidth, this.worldHeight);
       const cache = new Map();
       this.columns = this.order.map(tile => {
+        if (this.mission.indoor) return houseTile(tile,this.h);
         if (tile.dirt) return landscape(tile, this.h, tileAt);
         const key = [tile.height,tile.tall,tile.object,tile.id%17].join(':');
         if (!cache.has(key)) cache.set(key,landscape(tile,this.h));
@@ -365,6 +367,10 @@ export class Field {
       const { x, y } = this.positions[id];
       if (x + halfWidth < left || x - halfWidth > right ||
           y - 72 > bottom || y + this.columns[index].height < top) continue;
+      if (battle.mission.indoor) {
+        if (tile.object) continue;
+        houseEdges(ctx,tile,x,y,h,battle.tileAt);
+      }
       ctx.drawImage(this.columns[index], x - halfWidth, y - h);
       if (tile.tall) drawTallGrass(ctx,tile,x,y,h,this.grassBend);
       if (tile.object && tile.object !== 'ridge') {
@@ -393,7 +399,7 @@ export class Field {
         const hot = this.hover === id;
         diamond(ctx, x, y, 27, h, '#19689795');
         diamond(ctx, x, y, 26, h - 1, hot ? '#fffae4' : '#79eef7');
-        diamond(ctx, x, y, hot ? 21 : 24, h - (hot ? 4 : 2), hot ? '#75d8ef' : '#349fcd');
+        diamond(ctx, x, y, hot ? 21 : 24, h - (hot ? 4 : 2), hot ? '#75d8ef' : battle.mission.indoor ? '#349fcdb0' : '#349fcd');
         for (let i = 0; i < 9; i++) {
           const dx = (i * 17 + id * 7) % 27 - 14;
           const dy = (i * 5 + id * 13) % 9 - 4;
@@ -419,7 +425,7 @@ export class Field {
     if (w>0 && height>0) ctx.drawImage(this.land,x0,y0,w,height,x0,y0,w,height);
     for (const tile of this.exits) {
       const {x,y} = this.positions[tile.id];
-      const down = battle.mission.id === 'finns-escape';
+      const down = battle.mission.id === 'finns-escape' || battle.mission.triggerId;
       for (let i=0;i<8;i++) {
         const dy = down ? i-4 : 4-i;
         box(ctx,x-8+i*2,y+dy+1,4,3,'#243b33');
@@ -518,6 +524,7 @@ export class Field {
     const ctx = this.ctx, canvas = this.canvas;
     this.tick += dt;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (battle.mission.indoor) box(ctx,0,0,canvas.width,canvas.height,'#211d30');
     ctx.save();
     ctx.translate(this.offsetX, this.offsetY);
     const { width, height } = this.land;
@@ -535,8 +542,7 @@ export class Field {
     if (effect && !battle.active.hp) visible.push(battle.active);
     const actors = [];
     for (const unit of visible) {
-      const rush = this.ambush?.moves.find(move => move.unit === unit);
-      const pose = rush ? this.walkPose(unit, rush) : arrival?.pose(battle.units.indexOf(unit), this.positions);
+      const pose = arrival?.pose(battle.units.indexOf(unit), this.positions);
       if (pose === null) continue;
       actors.push({ ...(pose ?? (unit === battle.active ? player : this.positions[unit.position])), unit });
     }
@@ -630,8 +636,10 @@ export class Field {
     }
     if (battle.path && !battle.active.enemy) this.drawMovementStops(battle);
     // Use the terrain transform and bounds even when the camera moves or zooms.
-    this.particles.draw(ctx, width, height, dt);
-    this.butterflies.draw(ctx, width, height, dt, this);
+    if (!battle.mission.indoor) {
+      this.particles.draw(ctx, width, height, dt);
+      this.butterflies.draw(ctx, width, height, dt, this);
+    }
     if (this.cursor != null && !arrival) {
       const p = this.positions[this.cursor];
       brackets(ctx,p.x,p.y+16,'#ffef84');
@@ -669,8 +677,7 @@ export class Field {
         if (actor.unit.enemy && actor.unit !== battle.active && !battle.emerging.includes(actor.unit)) pointer(ctx, actor.x, actor.y - 48, '#ff5d65');
       }
     }
-    if (this.ambush) pointer(ctx,player.x,player.y-(sweatDrops(battle.active.endStamina) ? 65 : 49),'#ffd16b');
-    else if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
+    if (!effect && (!walk || battle.active.enemy) && !(battle.active.enemy && victim)) {
       pointer(ctx, player.x, player.y - 49 + Math.round(Math.sin(this.tick * 4) * 2), '#c1f765');
     }
     ctx.restore();
