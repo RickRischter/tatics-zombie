@@ -31,19 +31,21 @@ function firstEnemy(b) {
   assert.ok(b.active.enemy);
 }
 
-test('movement uses the shared four-step table and ranks all distinct partitions by cost',()=>{
+test('movement uses the shared four-step table and keeps the cheapest split per AP budget',()=>{
   assert.deepEqual([1,2,3,4,5].map(moveCost),[5,15,45,90,Infinity]);
   const costs = [5,10,15,25,35,45,75,105,135,180,225,270];
   costs.forEach((cost,index)=>{
     const options = movementOptions(index+1,200,3);
     assert.equal(options[0].cost,cost);
+    assert.equal(new Set(options.map(o=>o.count)).size,options.length);
     for (const o of options) {
       assert.equal(o.segments.reduce((a,b)=>a+b),index+1);
       assert.equal(o.available,o.cost<=200);
       assert.ok(o.segments.every(d=>d>=1 && d<=4));
     }
   });
-  assert.deepEqual(movementOptions(10,200,3).map(o=>o.cost),[180,195]);
+  assert.deepEqual(movementOptions(10,200,3).map(o=>o.cost),[180]);
+  assert.deepEqual(movementOptions(6,200,3).map(o=>[o.key,o.cost]),[['2+2+2',45],['3+3',90]]);
   assert.deepEqual(movementOptions(13,200,3),[]);
   for (const [stamina,...limits] of [[0,0,0,0],[5,1,1,1],[15,2,2,3],[45,3,4,6],
     [90,4,6,7],[135,4,7,9],[200,4,8,10]]) {

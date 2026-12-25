@@ -31,13 +31,13 @@ export function restGain(unit, adjacent, actions = 1) {
 
 export const moveCost = steps => survivor.movement[steps-1]?.cost ?? Infinity;
 
-// Enumerate each partition once, longest segment first. Different splits
-// can use the same AP and still have different costs and ghost positions.
+// Keep the cheapest split for each AP budget. Longest-first traversal breaks ties.
 export function movementOptions(distance, stamina, actions) {
-  const options = [];
+  const best = new Map();
   function split(left, limit, segments, cost) {
     if (left === 0 && segments.length) {
-      options.push({
+      if (best.get(segments.length)?.cost <= cost) return;
+      best.set(segments.length, {
         key: segments.join('+'), count: segments.length, segments, cost,
         available: cost <= stamina,
       });
@@ -49,7 +49,7 @@ export function movementOptions(distance, stamina, actions) {
     }
   }
   split(distance, survivor.movement.length, [], 0);
-  return options.sort((a,b) => a.cost-b.cost || a.count-b.count);
+  return [...best.values()].sort((a,b) => a.cost-b.cost || a.count-b.count);
 }
 
 export function canPay(attack, stamina) {

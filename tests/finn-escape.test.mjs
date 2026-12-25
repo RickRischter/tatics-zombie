@@ -96,30 +96,29 @@ test('safe route gets one enemy phase, then can win by two walks or one run',()=
 });
 
 test('edge sprint gets trapped and interrupted actions resume exactly once',()=>{
-  for (const [split,hp] of [['4+3+3',50],['4+4+2',30]]) {
-    let b = Battle.escape();
-    b.select(59);
-    assert.ok(b.chooseMovement(3,split));
-    b.move();
-    b.endTurn();
-    const spent = new Map();
-    while (b.active.enemy && !b.outcome) {
-      b = reload(b);
-      if (b.actionsComplete) b.endTurn();
-      else {
-        const before = b.actions;
-        act(b);
-        const used = b.deferred.some(entry=>entry.unit === b.active) ? 0 : before-b.actions;
-        spent.set(b.active.name,(spent.get(b.active.name) ?? 0)+used);
-      }
+  let b = Battle.escape();
+  b.select(59);
+  assert.equal(b.chooseMovement(3,'4+4+2'),false);
+  assert.ok(b.chooseMovement(3,'4+3+3'));
+  b.move();
+  b.endTurn();
+  const spent = new Map();
+  while (b.active.enemy && !b.outcome) {
+    b = reload(b);
+    if (b.actionsComplete) b.endTurn();
+    else {
+      const before = b.actions;
+      act(b);
+      const used = b.deferred.some(entry=>entry.unit === b.active) ? 0 : before-b.actions;
+      spent.set(b.active.name,(spent.get(b.active.name) ?? 0)+used);
     }
-    assert.equal(spent.size,20);
-    assert.ok([...spent.values()].every(count => count <= 2));
-    assert.deepEqual([b.turn,b.active.hp,b.active.stamina,b.adjacent.length,b.routes.size],[2,hp,45,3,0]);
-    b.endTurn();
-    playEnemies(b);
-    assert.equal(b.outcome,'Defeat');
   }
+  assert.equal(spent.size,20);
+  assert.ok([...spent.values()].every(count => count <= 2));
+  assert.deepEqual([b.turn,b.active.hp,b.active.stamina,b.adjacent.length,b.routes.size],[2,50,45,3,0]);
+  b.endTurn();
+  playEnemies(b);
+  assert.equal(b.outcome,'Defeat');
 });
 
 test('an occupied warning expires for good, including across saves and later rounds',()=>{

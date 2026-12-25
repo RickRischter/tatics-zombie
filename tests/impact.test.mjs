@@ -136,7 +136,7 @@ test('board controls preview moves and attacks, play one impact and require expl
     get('skip-intro').onclick();
     t.mock.timers.tick(4500);
     current.units[3].position=tileAt(15,22).id;
-    current.active.stamina=55;
+    current.active.stamina=60;
     current.updateRoutes();
     for (let i=0;i<5;i++) key('ArrowRight');
     const moves=get('move-choices');
@@ -144,10 +144,10 @@ test('board controls preview moves and attacks, play one impact and require expl
     moves.children[0].onclick();
     moves.children[1].onclick();
     assert.equal(current.actions,3);
-    assert.equal(get('st-spent').style.width,'27.5%');
+    assert.equal(get('st-spent').style.width,'30%');
     assert.equal(get('st-after').textContent,0);
     moves.children[1].onclick();
-    assert.equal(current.actions,0);
+    assert.equal(current.actions,1);
     assert.equal(current.position,tileAt(7,22).id);
     assert.equal(current.active.stamina,0);
 

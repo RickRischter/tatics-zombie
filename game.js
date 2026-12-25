@@ -930,11 +930,7 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (battle.path && ['1','2','3'].includes(shortcut)) {
-    const splits = battle.moveOptions.filter(o => o.count === Number(shortcut));
-    const index = splits.findIndex(o => o.key === battle.moveKey);
-    if (splits.length) {
-      const next = splits[(index+1)%splits.length];
-      battle.chooseMovement(next.count,next.key);
+    if (battle.chooseMovement(Number(shortcut))) {
       playUI('cursor');
       refresh();
     }
