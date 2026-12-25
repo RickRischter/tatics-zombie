@@ -56,6 +56,7 @@ export function clampZombieCount(count) {
 function zombie(i, position) {
   const cycle = Math.floor(i / zombieNames.length) + 1;
   return { name: 'Zombie ' + zombieNames[i % zombieNames.length] + (cycle > 1 ? cycle : ''),
+    ordinal:i, label:String.fromCharCode(65+i%26)+(cycle>1?cycle:''),
     position, enemy: true, actions: 0, facing: -1, hp: balance.zombie.hp, maxHp: balance.zombie.hp };
 }
 

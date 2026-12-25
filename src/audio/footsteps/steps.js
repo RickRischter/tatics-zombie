@@ -1,6 +1,7 @@
 const url = new URL('./steps.json', import.meta.url);
 let settings, timer, active = false, generation = 0;
 const previous = [-1, -1];
+let hordeVoices = 0;
 
 export function setStepsActive(enabled) {
   if (active === enabled) return;
@@ -50,20 +51,29 @@ export function synthesize(samples, rate, actor, ground, take, tall) {
   }
 }
 
-export function footstep(context, tile, enemy, delay = 0) {
+export function footstep(context, tile, enemy, delay = 0, options = {}) {
   if (!active || !settings || !context?.createBuffer || context.state !== 'running' || document.hidden) return;
+  if (options.horde && hordeVoices >= 12) return;
   const actor = enemy ? settings.zombie : settings.human;
   const ground = tile.dirt ? settings.dirt : tile.tall ? settings.tallGrass : settings.grass;
   const index = Number(enemy);
   const take = (previous[index] + 1 + Math.floor(Math.random() * 2)) % takes.length;
   previous[index] = take;
   const rate = context.sampleRate;
-  const duration = Math.min(1, Math.max(.35, ground.duration * 1.4));
+  const stretch = options.stretch ?? 1;
+  const duration = Math.min(1, Math.max(.35, ground.duration * 1.4))*stretch;
   const buffer = context.createBuffer(1, Math.ceil(rate * duration), rate);
-  synthesize(buffer.getChannelData(0), rate, actor, ground, take, tile.tall);
+  synthesize(buffer.getChannelData(0), rate, {...actor,volume:actor.volume*(options.gain ?? 1)}, {...ground,duration:ground.duration*stretch}, take, tile.tall);
   const source = context.createBufferSource();
   source.buffer = buffer;
-  source.connect(context.destination);
-  source.onended = () => source.disconnect();
+  const pan = options.pan != null && context.createStereoPanner ? context.createStereoPanner() : null;
+  if (pan) { pan.pan.value = options.pan; source.connect(pan).connect(context.destination); }
+  else source.connect(context.destination);
+  if (options.horde) hordeVoices++;
+  source.onended = () => {
+    source.disconnect();
+    pan?.disconnect();
+    if (options.horde) hordeVoices--;
+  };
   source.start(context.currentTime + delay);
 }

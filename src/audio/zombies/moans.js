@@ -102,7 +102,7 @@ export function updateVoices(battle, field, walk, dt) {
   wait -= dt;
   const audible = [];
   for (const [unit, profile] of profiles) {
-    const motion = battle.active === unit ? walk : null;
+    const motion = walk?.motions ? walk.motions.get(unit) : battle.active === unit ? walk : null;
     const pos = motion ? field.walkPose(unit, motion) : field.positions[unit.position];
     const x = pos.x + field.offsetX - field.canvas.width/2;
     const y = pos.y + field.offsetY - field.canvas.height/2;

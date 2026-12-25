@@ -272,6 +272,35 @@ test('board controls preview moves and attacks, play one impact and require expl
     assert.equal(get('continue-mission').hidden,true);
     get('again').onclick();
     assert.equal(current.mission.name,'Meadow Ridge');
+
+    // Exercise the real animation loop with disjoint remote paths.
+    Battle.prototype.beginTurn = begin;
+    get('skip-intro').onclick();
+    t.mock.timers.tick(4500);
+    const walkers=current.units.slice(3);
+    walkers.forEach((unit,i)=>{
+      unit.hp=i<3?40:0;
+      unit.alerted=true;
+      if (i<3) unit.position=tileAt(15,22+i).id;
+    });
+    current.endTurn();
+    current.endTurn();
+    let simultaneous=0;
+    const draw=Field.prototype.draw;
+    t.mock.method(Field.prototype,'draw',function(battle,walk,...args){
+      simultaneous=Math.max(simultaneous,walk?.motions?.size??0);
+      if (walk?.motions?.size>1) {
+        for (const unit of walk.motions.keys()) assert.ok(Number.isFinite(this.walkPose(unit,walk).x));
+      }
+      return draw.call(this,battle,walk,...args);
+    });
+    key(' ');
+    assert.ok(current.active.enemy);
+    for(let i=0;i<100&&current.active.enemy;i++) frame(clock+=80);
+    assert.equal(current.turn,2);
+    assert.equal(current.active.name,'Finn');
+    assert.ok(simultaneous>=2,'remote walkers should be animated at the same time');
+    assert.ok(walkers.slice(0,3).every(unit=>current.tiles[unit.position].x===13));
   } finally {
     Battle.prototype.beginTurn = begin;
   }

@@ -73,6 +73,6 @@ export function playImpact(attack) {
   texture.start(start);
 }
 
-export function playStep(tile, enemy, delay) {
-  footstep(context, tile, enemy, delay);
+export function playStep(tile, enemy, delay, options) {
+  footstep(context, tile, enemy, delay, options);
 }

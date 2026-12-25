@@ -503,6 +503,7 @@ export class Field {
   }
 
   walkPose(unit, walk) {
+    if (walk?.motions) walk = walk.motions.get(unit);
     if (!walk || walk.progress >= walk.steps.length - 1) {
       return { ...this.positions[unit.position], direction: unit.facing, lift: 0, step: 0 };
     }
@@ -538,13 +539,13 @@ export class Field {
     const victim = effect?.target ?? battle.forecast?.target;
     const impact = victim && this.positions[effect?.impactId ?? victim.position];
     const visible = battle.living;
-    if (effect && !effect.after) visible.push(victim);
+    if (effect && !effect.after && !visible.includes(victim)) visible.push(victim);
     if (effect && !battle.active.hp) visible.push(battle.active);
     const actors = [];
     for (const unit of visible) {
       const pose = arrival?.pose(battle.units.indexOf(unit), this.positions);
       if (pose === null) continue;
-      actors.push({ ...(pose ?? (unit === battle.active ? player : this.positions[unit.position])), unit });
+      actors.push({ ...(pose ?? (walk?.motions?.has(unit) ? this.walkPose(unit,walk) : unit === battle.active ? player : this.positions[unit.position])), unit });
     }
     const pose = effect && attackPose(effect);
     if (effect) {
@@ -594,7 +595,7 @@ export class Field {
         const direction = prop.direction ?? unit.facing;
         ring(ctx, x, y, unit === victim ? '#ffdc61' : unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
         if (unit.enemy) {
-          const idle = !step && !lift && !(walk && unit === battle.active) && !effect;
+          const idle = !step && !lift && !(walk?.motions ? walk.motions.has(unit) : walk && unit === battle.active) && !effect;
           const look = zombieLook(unit);
           const sway = idle ? zombieSway(look,this.tick) : 0;
           const attacking = effect && unit === battle.active;
@@ -666,6 +667,22 @@ export class Field {
         other !== actor && Math.abs(other.x-cx)<offset && other.y>cy && other.y-40<cy+12
       )) ?? spots[0];
       drawSweat(ctx,left,top,drops);
+    }
+    for (const actor of actors) {
+      const {unit,x,y,lift=0} = actor;
+      if (!unit.enemy || !unit.hp || !unit.label ||
+          x+this.offsetX < -24 || x+this.offsetX > canvas.width+24 ||
+          y+this.offsetY < -24 || y+this.offsetY > canvas.height+70) continue;
+      const top = y-lift-58;
+      ctx.save();
+      ctx.globalAlpha = battle.emerging.includes(unit) ? this.emergence : 1;
+      const width = Math.max(12,unit.label.length*7+4);
+      box(ctx,x-width/2,top-9,width,11,'#211936');
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff0b6';
+      ctx.fillText(unit.label,x,top);
+      ctx.restore();
     }
     if (effect) {
       drawStrike(ctx, actors.find(a => a.unit === battle.active), impact, effect, pose.reach);
