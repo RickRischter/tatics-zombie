@@ -26,48 +26,96 @@ export function applySnapshot(battle, snapshot) {
   return battle;
 }
 
-export function remotePath(tiles, path, survivors, radius = 8) {
+export function remotePath(tiles, path, survivors, radius = 4) {
   return path.every(id => survivors.every(unit => {
     const a = tiles[id], b = tiles[unit.position];
     return (a.x-b.x)**2 + (a.y-b.y)**2 > radius**2;
   }));
 }
 
-// Never reorder events across an intervening incompatible path or a combat cue.
-// Consecutive steps by the same remote walker can be joined before batching.
+// Greedily pack each consecutive remote-only window. A skipped movement
+// stays pending; later independent movements may fill the current batch.
+// A later movement cannot overtake an earlier pending path that it touches
+// (or another movement by the same walker). Combat/cues are hard barriers.
 export function batchEvents(events) {
   const result = [];
-  let moves = [], used = new Set();
-  const flush = () => {
-    if (moves.length) result.push({kind:'walk', remote:true, moves, after:moves.at(-1).after});
-    moves = []; used = new Set();
-  };
+  let window = [];
+  function flush() {
+    let pending = window;
+    window = [];
+    while (pending.length) {
+      const moves = [], deferred = [];
+      const usedTiles = new Set(), usedActors = new Set();
+      const waitingTiles = new Set(), waitingActors = new Set();
+      for (const move of pending) {
+        const conflicts = usedActors.has(move.actor) || waitingActors.has(move.actor) ||
+          move.steps.some(id => usedTiles.has(id) || waitingTiles.has(id));
+        if (conflicts) {
+          deferred.push(move);
+          waitingActors.add(move.actor);
+          move.steps.forEach(id=>waitingTiles.add(id));
+        } else {
+          moves.push(move);
+          usedActors.add(move.actor);
+          move.steps.forEach(id=>usedTiles.add(id));
+        }
+      }
+      result.push({kind:'walk',remote:true,moves,after:moves.at(-1).after});
+      pending = deferred;
+    }
+  }
   for (const event of events) {
     if (event.kind !== 'move' || !event.remote) {
       flush();
-      result.push(event.kind === 'move' ? {kind:'walk', remote:false, moves:[event], after:event.after} : event);
+      result.push(event.kind === 'move' ? {kind:'walk',moves:[event],after:event.after,remote:false} : event);
       continue;
     }
-    const previous = moves.at(-1);
+    const previous = window.at(-1);
     if (previous?.actor === event.actor && previous.steps.at(-1) === event.steps[0] &&
-        event.steps.slice(1).every(id => !used.has(id))) {
+        event.steps.slice(1).every(id=>!previous.steps.includes(id))) {
       previous.steps.push(...event.steps.slice(1));
       previous.after = event.after;
-      event.steps.forEach(id => used.add(id));
-      continue;
-    }
-    if (moves.some(move => move.actor === event.actor) || event.steps.some(id => used.has(id))) flush();
-    moves.push({...event, steps:[...event.steps]});
-    event.steps.forEach(id => used.add(id));
+    } else window.push({...event,steps:[...event.steps]});
   }
   flush();
   return result;
 }
 
+// Snapshot positions in the presentation order, not the simulation order.
+// A group may include C while B is still pending; using C's raw snapshot
+// would prematurely teleport B. All non-movement events are barriers so
+// HP/spawns and other non-movement state still follow the original timeline.
+// The selected last actor's metadata is used for the HUD, and the final
+// authoritative snapshot is always restored at the phase boundary.
+export function preparePlayback(events, initial) {
+  let presented = initial;
+  return events.map(event=>{
+    if (event.kind !== 'walk') {
+      presented = event.after ?? event.before;
+      return event;
+    }
+    const after = structuredClone(event.after);
+    const poses = new Map(presented.units.map(unit=>[unit.name,unit]));
+    const moved = new Map(event.moves.map(move=>[
+      move.actor,move.after.units.find(unit=>unit.name===move.actor),
+    ]));
+    for (const unit of after.units) {
+      const pose = moved.get(unit.name) ?? poses.get(unit.name);
+      if (pose) {
+        unit.position = pose.position;
+        unit.facing = pose.facing;
+      }
+    }
+    presented = after;
+    return {...event,after};
+  });
+}
+
 export function resolveEnemyPhase(battle) {
   const sim = Object.create(Object.getPrototypeOf(battle));
   Object.assign(sim,{mission:battle.mission, tiles:battle.tiles, tileAt:battle.tileAt, units:[]});
-  applySnapshot(sim,snapshotBattle(battle));
+  const initial = snapshotBattle(battle);
+  applySnapshot(sim,initial);
   const events = [];
   while (sim.active.enemy && !sim.outcome) {
     if (sim.cues.length) {
@@ -100,5 +148,5 @@ export function resolveEnemyPhase(battle) {
         after:snapshotBattle(sim)});
     } else sim.endTurn();
   }
-  return {events:batchEvents(events), final:snapshotBattle(sim)};
+  return {events:preparePlayback(batchEvents(events),initial), final:snapshotBattle(sim)};
 }
