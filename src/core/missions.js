@@ -5,7 +5,7 @@ import { balance } from './fatigue.js';
 export const escapeLayout = [
   'Zgggggg???gggg',
   'Zggggggggggggg',
-  'Z.............',
+  'Z..........?..',
   'Z........????.',
   'ZF........???.',
   'Z....?...???..',
