@@ -75,7 +75,7 @@ export function showChoices(battle, enabled, select) {
       button.title = names.join(' + ') + ' · ' + cost + ' ST';
     }
     for (const a of battle.attackOptions) {
-      const push = a.push ? ' · ↗'+a.displacement.length+'/'+a.push : '';
+      const push = a.second ? ' · ↗2×1' : a.push ? ' · ↗'+a.displacement.length+'/'+a.push : '';
       const minimum = a.minimum > a.cost ? ' · min '+a.minimum : '';
       const label = '<b>'+a.name+'</b><small>'+a.cost+' ST'+minimum+
         '</small><small>'+a.damage+' DMG'+push+'</small>';
@@ -83,7 +83,7 @@ export function showChoices(battle, enabled, select) {
         if (battle.chooseAttack(a.key)) select('attack-'+a.key);
       });
       button.title = '1 AP · Needs '+a.minimum+' stamina after movement · Costs '+a.cost+
-        ' · Damage '+a.damage+' · Push '+a.displacement.length+' of '+a.push+' tiles';
+        (a.second ? ' · Push two zombies one tile each' : ' · Damage '+a.damage+' · Push '+a.displacement.length+' of '+a.push+' tiles');
     }
   }
   movement.hidden = !movement.childElementCount;

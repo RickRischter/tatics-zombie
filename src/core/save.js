@@ -20,6 +20,8 @@ export function createSave(battle, field) {
       wave: {
         turn: battle.waveTurn,
         arrivals: [...battle.arrivals],
+        deferred: battle.deferred.map(({unit,actions}) => ({ index:battle.units.indexOf(unit), actions })),
+        retryPass: battle.retryPass && { ...battle.retryPass },
         emerging: battle.emerging.length,
         phase: battle.active.enemy ? 'enemy' : 'planning',
         actions: battle.actions,
@@ -54,7 +56,7 @@ export function restoreSave(data, zoomCount) {
       wave.arrivals.some(id => !mission.warnings.includes(id)) ||
       new Set(wave.arrivals).size !== wave.arrivals.length ||
       !Number.isInteger(wave.turn) || wave.turn < 0 || wave.turn > turn ||
-      (wave.arrivals.length < mission.warnings.length && wave.turn < turn-1) ||
+      (mission.warnings.length && wave.turn === 0 && turn > 1) ||
       (wave.turn === 0 && wave.arrivals.length) ||
       !Number.isInteger(wave.emerging) || wave.emerging < 0 || wave.emerging > wave.arrivals.length ||
       (wave.emerging && wave.turn !== turn) ||
@@ -116,9 +118,33 @@ export function restoreSave(data, zoomCount) {
   }
   battle.beginTurn();
   if (mission === escape) {
-    // The ordered roster plus its active cursor identifies all completed
-    // activations. Only the current zombie can have a partial action budget.
     const enemy = battle.active.enemy;
+    // Saves from before retries have an empty queue.
+    const { deferred = [], retryPass } = wave;
+    const seen = new Set();
+    if (!Array.isArray(deferred) || (!enemy && (deferred.length || retryPass))) {
+      throw new Error('Invalid waiting list.');
+    }
+    for (const entry of deferred) {
+      const unit = battle.units[entry?.index];
+      if (!Number.isInteger(entry?.index) || !unit?.enemy || !unit.hp || seen.has(unit) ||
+          (unit === battle.active && wave.actions) ||
+          (!retryPass && entry.index > battle.units.indexOf(battle.active)) ||
+          !Number.isInteger(entry.actions) || entry.actions < 1 || entry.actions > maxActions(unit)) {
+        throw new Error('Invalid deferred zombie.');
+      }
+      seen.add(unit);
+      battle.deferred.push({ unit, actions:entry.actions });
+    }
+    if (retryPass) {
+      const { size, remaining } = retryPass;
+      if (!Number.isInteger(size) || size < 1 || size >= battle.units.length ||
+          !Number.isInteger(remaining) || remaining < 0 || remaining >= size ||
+          remaining > deferred.length || deferred.length > size || wave.emerging || battle.warnings.length) {
+        throw new Error('Invalid retry pass.');
+      }
+      battle.retryPass = { size, remaining };
+    }
     if (wave.phase !== (enemy ? 'enemy' : 'planning') ||
         !Number.isInteger(wave.actions) || wave.actions < 0 || wave.actions > battle.actions ||
         (!enemy && (wave.actions !== battle.actions || wave.turn >= turn)) ||

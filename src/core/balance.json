@@ -16,7 +16,7 @@
     "precise": { "name": "Precise", "minimum": 75, "cost": 50, "damage": 50, "push": 0 },
     "normal": { "name": "Normal", "minimum": 45, "cost": 45, "damage": 30, "push": 0 },
     "weak": { "name": "Weak", "minimum": 30, "cost": 30, "damage": 10, "push": 0 },
-    "shove": { "name": "Shove", "minimum": 10, "cost": 10, "damage": 5, "push": 1 },
+    "shove": { "name": "Shove", "minimum": 10, "cost": 10, "damage": 0, "push": 1 },
     "strong": { "name": "Strong Shove", "minimum": 20, "cost": 20, "damage": 0, "push": 2 }
   },
   "fallback": ["counter", "full", "partial", "none"],

@@ -222,6 +222,9 @@ test('a zombie can move one square, attack and skip a fallen survivor in turn or
 for (const fight of [false, true]) {
   test(fight ? 'clearing the map alone is not victory' : 'the last survivor falling ends the game', () => {
     const b = originalBattle();
+    // Give Carl and Eli an unobstructed approach past the roadside rocks.
+    b.units[5].position = tileAt(0,22).id;
+    b.units[7].position = tileAt(1,25).id;
     for (const u of b.living.filter(u=>!u.enemy)) u.defense = fight ? 'counter' : 'none';
     while (!b.outcome && b.living.some(u => u.enemy) && b.turn < 150) {
       assert.ok(b.active.hp > 0);
@@ -379,7 +382,7 @@ test('the pack takes an action and victory needs all living survivors on exits',
   assert.equal(b.outcome, 'Victory');
 });
 
-test('survivors cross allies while pursuing zombies route around all occupants', () => {
+test('survivors cross allies while blocked zombies hold instead of taking a detour', () => {
   const b = new Battle(2);
   const [a, friend, , z, other] = b.units;
   const at = x => tileAt(x, 22).id;
@@ -394,7 +397,32 @@ test('survivors cross allies while pursuing zombies route around all occupants',
   b.endTurn();
   b.endTurn();
   assert.ok(!b.routes.has(at(7)) && !b.routes.has(at(5)));
-  assert.deepEqual(b.pursue(), [at(8), tileAt(8,21).id]);
+  assert.ok(b.routes.has(tileAt(8,21).id));
+  assert.equal(b.pursue(), undefined);
+  assert.equal(b.position, at(8));
+  assert.ok(b.actionsComplete);
+  assert.deepEqual(b.deferred, [{unit:z, actions:2}]);
+});
+
+test('a blocked nearest survivor takes priority over a longer open approach', () => {
+  const b = new Battle(2);
+  const [finn, raul, lia, walker, blocker] = b.units;
+  finn.position = tileAt(6,22).id;
+  raul.position = tileAt(11,22).id;
+  lia.position = tileAt(2,24).id;
+  walker.position = tileAt(8,22).id;
+  blocker.position = tileAt(7,22).id;
+  while (!b.active.enemy) b.endTurn();
+  assert.equal(b.prey, finn);
+  assert.equal(b.pursue(), undefined);
+  assert.equal(walker.position, tileAt(8,22).id);
+
+  // An equally close survivor on the open side makes that step worthwhile.
+  raul.position = tileAt(10,22).id;
+  b.endTurn();
+  b.endTurn();
+  assert.equal(b.active, walker);
+  assert.deepEqual(b.pursue(), [tileAt(8,22).id, tileAt(9,22).id]);
 });
 
 test('the full team and all walkers share a round, including after casualties', () => {
@@ -436,6 +464,8 @@ test('the 64 by 32 sketch defines blocked cliffs, three trios and four exits', (
     assert.equal(rush[1].steps[0],tileAt(x,y-3).id);
     for (const {unit,steps} of rush) {
       assert.equal(steps.length,3);
+      const distance = id => Math.abs(tiles[id].x-x) + Math.abs(tiles[id].y-y);
+      assert.ok(steps.every((id,i) => !i || distance(id) < distance(steps[i-1])));
       assert.equal(unit.position,steps.at(-1));
       assert.equal(unit.actions,0);
       assert.ok(steps.every((id,i) => !tiles[id].object && (!i || inReach(steps[i-1],id))));

@@ -355,7 +355,9 @@ test('the same field can switch missions and hit every warning and edge at all z
     const escape = Battle.escape();
     field.zoomLevel = 2;
     field.resize(escape);
-    assert.equal(field.positions.length,96);
+    const last = escape.tiles.length - 1;
+    const columns = escape.mission.width;
+    assert.equal(field.positions.length,escape.tiles.length);
     for (const tile of escape.tiles) {
       const {x,y} = field.screenPoint(tile.id);
       assert.ok(x>0 && x<width && y>0 && y<height);
@@ -363,7 +365,7 @@ test('the same field can switch missions and hit every warning and edge at all z
     for (let i=0; i<zoomLevels.length; i++) {
       field.zoomLevel = i;
       field.reframe(escape);
-      for (const id of [0,11,84,95,...escape.warnings]) {
+      for (const id of [0,columns-1,last-columns+1,last,...escape.warnings]) {
         field.centerOn(id);
         const {x,y} = field.screenPoint(id);
         assert.equal(field.hit(x,y,[],escape),id);

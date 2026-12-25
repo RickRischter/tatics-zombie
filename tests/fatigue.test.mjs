@@ -233,7 +233,7 @@ test('three rests at zero yield 45 and next turn starts at 90',()=>{
 
 test('all five attacks respect minimum, cost, damage, action count and actual displacement',()=>{
   for (const [key,min,cost,damage,push] of [['precise',75,50,40,0],['normal',45,45,30,0],
-    ['weak',30,30,10,0],['shove',10,10,5,1],['strong',20,20,0,2]]) {
+    ['weak',30,30,10,0],['shove',10,10,0,1],['strong',20,20,0,2]]) {
     const {b,hero,z:[enemy]}=arena([11]);
     hero.stamina=min-1;
     b.select(enemy.position);
@@ -248,7 +248,7 @@ test('all five attacks respect minimum, cost, damage, action count and actual di
 });
 
 test('push stops before units, terrain, and the edge, preserving listed damage',()=>{
-  for (const [x,enemyX,blockerX,actual] of [[10,11,12,0],[10,11,13,1],[6,5,20,0],[1,0,20,0]]) {
+  for (const [x,enemyX,blockerX,actual] of [[10,11,13,1],[6,5,20,0],[1,0,20,0]]) {
     const {b,hero,z:[a]}=arena([enemyX],[blockerX]);
     hero.position=at(x);
     b.beginTurn();
@@ -258,16 +258,45 @@ test('push stops before units, terrain, and the edge, preserving listed damage',
     } else {
       b.select(a.position);
       assert.ok(!b.chooseAttack('strong'));
+      assert.ok(!b.chooseAttack('shove'));
       assert.deepEqual([hero.stamina,b.actions],[200,3]);
     }
     assert.equal(a.position,at(enemyX+actual));
     assert.ok(!tiles[a.position].object);
     assert.equal(a.hp,40);
   }
-  const {b,z:[a]}=arena([11],[12]);
-  attack(b,a,'shove');
-  assert.equal(a.position,at(11));
-  assert.equal(a.hp,35);
+});
+
+test('strong shove moves two aligned walkers together only if the rear tile is free',()=>{
+  const {b,hero,raul,z:[a,c,d]}=arena([11],[12],[13]);
+  b.select(a.position);
+  assert.ok(!b.attackOptions.some(option=>option.push));
+  d.hp=0;
+  assert.ok(!b.chooseAttack('shove'));
+  const hit=attack(b,a,'strong');
+  assert.equal(hit.attack.second,c);
+  assert.deepEqual([a.position,c.position,a.hp,c.hp],[at(12),at(13),40,40]);
+  assert.deepEqual([hero.stamina,b.actions],[180,2]);
+  raul.position=at(12);
+  a.position=at(11);
+  b.select(a.position);
+  assert.ok(!b.attackOptions.some(option=>option.push));
+  hero.stamina=20;
+  assert.ok(!b.targets.includes(a));
+});
+
+test('move and shove evaluates the destination and remaining stamina',()=>{
+  const {b,hero,z:[a,c]}=arena([12],[13]);
+  hero.stamina=15;
+  b.beginTurn();
+  assert.equal(b.planStrike(a),false);
+  hero.stamina=25;
+  b.beginTurn();
+  assert.ok(b.planStrike(a));
+  assert.deepEqual(b.attackOptions.map(o=>o.key),['strong']);
+  assert.ok(b.move());
+  attack(b,a,'strong');
+  assert.deepEqual([a.position,c.position,hero.stamina],[at(13),at(14),0]);
 });
 
 test('reactions, fallback and explicit weaker preferences match the guide',()=>{
@@ -327,7 +356,8 @@ test('a lethal counter cancels the second hit and the scheduler proceeds in orde
 
 test('four-turn three-walker worked example, including per-attack automatic fallback',()=>{
   const {b,hero,z:[a,c,d]}=arena([11],[9],[10,24]);
-  hero.stamina=100; // Preserve the original combat example.
+  hero.stamina=100;
+  d.hp=30; // A normal strike must finish this walker without damage from shoves.
   function respond(expected) {
     firstEnemy(b);
     for (const [i,zombie] of [c,d].entries()) {
@@ -358,7 +388,7 @@ test('four-turn three-walker worked example, including per-attack automatic fall
   b.rest();
   respond(10);
   attack(b,c,'shove');
-  assert.deepEqual([a.hp,c.hp,d.hp,hero.hp,hero.stamina],[0,0,0,100,45]);
+  assert.deepEqual([a.hp,c.hp,d.hp,hero.hp,hero.stamina],[0,20,0,100,45]);
 });
 
 test('old v3 saves start with fresh reserves, malformed reserves are rejected',()=>{
@@ -377,14 +407,14 @@ test('old v3 saves start with fresh reserves, malformed reserves are rejected',(
   }
 });
 
-test('normal and weak can be chained, and a blocked push can still finish a target',()=>{
+test('normal and weak can be chained, and a shove leaves a wounded target alive',()=>{
   const {b,z:[a,c]}=arena([11],[9]);
   attack(b,a,'normal');
   attack(b,a,'weak');
   assert.equal(a.hp,0);
   c.hp=5;
-  assert.equal(attack(b,c,'shove').attack.displacement.length,0);
-  assert.equal(c.hp,0);
+  assert.equal(attack(b,c,'shove').attack.displacement.length,1);
+  assert.equal(c.hp,5);
   assert.equal(b.actions,0);
   assert.equal(b.active.stamina,115);
 });

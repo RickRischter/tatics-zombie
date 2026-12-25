@@ -74,15 +74,18 @@ function distanceSquared(a,b) {
   return (a.x-b.x)**2 + (a.y-b.y)**2;
 }
 
-// Choose a shortest approach and stop short of any occupied destination.
-function pursuitPath(routes, target, allowance, mission) {
-  for (const [id, path] of routes) {
-    if (!inReach(id, target, mission)) continue;
-    for (let i = Math.min(path.length, allowance) - 1; i >= 0; i--) {
-      if (routes.has(path[i])) return path.slice(0, i + 1);
-    }
+function tileDistance(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+// One orthogonal step can improve the distance by at most one tile.
+// Keep east/west/north/south order when several neighbors improve it.
+function closerStep(origin, routes, targets, tiles) {
+  const distance = tile => Math.min(...targets.map(id => tileDistance(tile, tiles[id])));
+  const current = distance(tiles[origin]);
+  for (const id of routes.keys()) {
+    if (distance(tiles[id]) < current) return id;
   }
-  return [];
 }
 
 function stepFacing(from, to, tiles) {
@@ -98,6 +101,8 @@ export class Battle {
     this.arrivals = [];
     this.emerging = [];
     this.waveTurn = 0;
+    this.deferred = [];
+    this.retryPass = null;
     this.turn = 1;
     this.revealed = [];
     this.hasPack = false;
@@ -113,7 +118,7 @@ export class Battle {
   }
 
   get warnings() {
-    return this.mission.warnings.filter(id => !this.arrivals.includes(id));
+    return this.waveTurn ? [] : this.mission.warnings;
   }
 
   spawnAt(id) {
@@ -124,14 +129,21 @@ export class Battle {
   }
 
   resolveWave() {
-    this.waveTurn = this.turn;
+    if (!this.warnings.length) return;
     const occupied = new Set(this.living.map(unit => unit.position));
     this.emerging = this.warnings.filter(id => !occupied.has(id)).map(id => this.spawnAt(id));
+    // The wave consumes every site, including those blocked by living units.
+    this.waveTurn = this.turn;
   }
 
   // Keep unit identities stable even when someone earlier in the order dies.
   get living() { return this.units.filter(unit => unit.hp > 0); }
   upcoming(offset) {
+    if (this.retryPass) {
+      const pending = this.deferred.slice(0,this.retryPass.remaining).map(entry => entry.unit);
+      const order = [this.active, ...pending, ...this.living];
+      return order[offset];
+    }
     const index = this.units.indexOf(this.active);
     const order = [...this.units.slice(index), ...this.units.slice(0,index)].filter(u => u.hp > 0);
     return order[Math.max(0,offset - Number(!this.active.hp)) % order.length];
@@ -150,8 +162,8 @@ export class Battle {
   get actions() { return this.active.actions; }
   get actionsComplete() { return !this.actions || !this.active.hp; }
 
-  beginTurn() {
-    this.active.actions = maxActions(this.active);
+  beginTurn(actions = maxActions(this.active)) {
+    this.active.actions = actions;
     if (!this.active.enemy) this.active.endStamina = null;
     this.active.lastTarget = null;
     this.undoState = null;
@@ -170,7 +182,7 @@ export class Battle {
     this.routes = new Map();
     if (this.actionsComplete || this.outcome || (actor.enemy && !this.detected.length)) return;
     const blocked = new Set(this.living.filter(u => actor.enemy || u.enemy !== actor.enemy).map(u => u.position));
-    const limit = actor.enemy ? this.tiles.length : stride * actor.actions;
+    const limit = actor.enemy ? 1 : stride * actor.actions;
     const routes = routesFrom(this.position, limit, blocked, this.mission);
     for (const unit of this.living) routes.delete(unit.position);
     if (!actor.enemy) {
@@ -192,7 +204,7 @@ export class Battle {
     if (!this.active.enemy && !Object.values(balance.attacks).some(a=>canPay(a,this.active.stamina))) return [];
     const targets = this.adjacent;
     if (this.active.enemy) return targets;
-    return targets.sort((a,b) => {
+    return targets.filter(u=>this.attacksFrom(u,this.position,this.active.stamina).length).sort((a,b) => {
       const p = this.tiles[a.position], q = this.tiles[b.position];
       return (p.x-p.y) - (q.x-q.y) || p.y-q.y;
     });
@@ -200,14 +212,14 @@ export class Battle {
 
   get path() { return this.routes.get(this.target); }
 
-  moveChoices(path, attack = false) {
+  moveChoices(path, enemy = null) {
     if (!path || this.active.enemy) return [];
-    const options = movementOptions(path.length,this.active.stamina,this.actions - Number(attack));
+    const options = movementOptions(path.length,this.active.stamina,this.actions - Number(!!enemy));
     return options.filter(o => o.available &&
-      (!attack || Object.values(balance.attacks).some(a => canPay(a,this.active.stamina-o.cost))));
+      (!enemy || this.attacksFrom(enemy,path.at(-1),this.active.stamina-o.cost).length));
   }
 
-  get moveOptions() { return this.moveChoices(this.path,!!this.plannedEnemy); }
+  get moveOptions() { return this.moveChoices(this.path,this.plannedEnemy); }
   get movement() { return this.moveOptions.find(o => o.key === this.moveKey); }
 
   get moveCount() { return this.movement?.count ?? null; }
@@ -233,7 +245,7 @@ export class Battle {
         this.actions < 2 || this.outcome || inReach(this.position, enemy.position,this.mission)) return false;
     for (const [id,path] of this.routes) {
       if (!inReach(id,enemy.position,this.mission)) continue;
-      const choice = this.moveChoices(path,true)[0];
+      const choice = this.moveChoices(path,enemy)[0];
       if (!choice) continue;
       this.target = id;
       this.plannedEnemy = enemy;
@@ -263,30 +275,40 @@ export class Battle {
     if (this.plannedEnemy.hp && inReach(this.target,this.plannedEnemy.position,this.mission)) return this.plannedEnemy;
   }
 
-  pushPath(target, from, distance) {
+  pushPlan(target, from, distance) {
     const a = this.tiles[from], b = this.tiles[target.position];
-    const path = [];
+    const displacement = [];
+    let second;
     for (let i=1; i<=distance; i++) {
       const tile = this.tileAt(b.x+i*(b.x-a.x),b.y+i*(b.y-a.y));
-      if (!tile || tile.object || this.living.some(u=>u !== this.active && u.position === tile.id)) break;
-      path.push(tile.id);
+      if (!tile || tile.object) break;
+      const blocker = this.living.find(u=>u !== this.active && u.position === tile.id);
+      if (blocker) {
+        if (i !== 1 || distance !== 2 || !blocker.enemy) break;
+        second = blocker;
+      }
+      displacement.push(tile.id);
     }
-    return path;
+    if (second && displacement.length < 2) return { displacement:[] };
+    return { displacement, second };
+  }
+
+  attacksFrom(target, from, stamina) {
+    const options = [];
+    for (const [key,attack] of Object.entries(balance.attacks)) {
+      if (!canPay(attack,stamina)) continue;
+      const plan = this.pushPlan(target,from,attack.push);
+      if (!attack.push || plan.displacement.length) options.push({key,...attack,...plan});
+    }
+    return options;
   }
 
   get attackOptions() {
     const target = this.opponent;
     if (!target || this.active.enemy) return [];
     const move = this.movement;
-    const stamina = this.active.stamina - (move?.cost ?? 0);
     if (this.plannedEnemy && !move) return [];
-    const options = [];
-    for (const [key,attack] of Object.entries(balance.attacks)) {
-      if (!canPay(attack,stamina)) continue;
-      const displacement = this.pushPath(target, move ? this.target : this.position, target.hp > attack.damage ? attack.push : 0);
-      if (attack.damage || displacement.length) options.push({key,...attack,displacement});
-    }
-    return options;
+    return this.attacksFrom(target,move ? this.target : this.position,this.active.stamina-(move?.cost ?? 0));
   }
 
   defaultAttack() {
@@ -342,7 +364,8 @@ export class Battle {
       this.active.hp = Math.max(0,this.active.hp-defense.counter);
       if (!this.active.hp) this.active.actions = 0;
     } else if (attack.displacement.length) {
-      target.position = attack.displacement.at(-1);
+      if (attack.second) attack.second.position = attack.displacement[1];
+      target.position = attack.second ? attack.displacement[0] : attack.displacement.at(-1);
     }
     this.updateRoutes();
     return hit;
@@ -425,15 +448,14 @@ export class Battle {
 
     return walkers.map(unit => {
       const steps = [unit.position];
-      if (!inReach(unit.position, target, this.mission)) {
-        const blocked = new Set(this.living.map(u => u.position));
-        const routes = routesFrom(unit.position, this.tiles.length, blocked, this.mission);
-        for (const other of this.living) routes.delete(other.position);
-        steps.push(...pursuitPath(routes, target, this.mission.ambushSteps, this.mission));
-        if (steps.length > 1) {
-          unit.position = steps.at(-1);
-          unit.facing = stepFacing(steps.at(-2), unit.position,this.tiles);
-        }
+      const blocked = new Set(this.living.map(u => u.position));
+      for (let i = 0; i < this.mission.ambushSteps; i++) {
+        const routes = routesFrom(unit.position, 1, blocked, this.mission);
+        const step = closerStep(unit.position, routes, [target], this.tiles);
+        if (step == null) break;
+        unit.facing = stepFacing(unit.position, step, this.tiles);
+        unit.position = step;
+        steps.push(step);
       }
       return { unit, steps };
     });
@@ -479,41 +501,39 @@ export class Battle {
   }
 
   get prey() {
-    const candidates = this.detected;
-    if (candidates.length < 2) return candidates[0];
-    // BFS visits open melee cells in increasing walking distance.
-    for (const id of [this.position,...this.routes.keys()]) {
-      const target = candidates.find(unit => inReach(id,unit.position,this.mission));
-      if (target) return target;
-    }
     const origin = this.tiles[this.position];
-    return candidates.sort((a,b) => distanceSquared(origin,this.tiles[a.position]) -
-      distanceSquared(origin,this.tiles[b.position]))[0];
+    return this.detected.sort((a,b) => tileDistance(origin,this.tiles[a.position]) -
+      tileDistance(origin,this.tiles[b.position]))[0];
   }
 
   pursue() {
     if (!this.active.enemy || this.actionsComplete || this.targets.length) return;
-    const prey = this.prey;
-    if (!prey) return;
-    const target = this.tiles[prey.position];
-    const distance = tile => Math.abs(tile.x-target.x) + Math.abs(tile.y-target.y);
-    let best = distance(this.tiles[this.position]);
-    let step;
-    // Equal distances retain BFS order, including east/west/north/south ties.
-    for (const [id,path] of this.routes) {
-      const remaining = distance(this.tiles[id]);
-      if (remaining >= best) continue;
-      best = remaining;
-      step = path[0];
-      if (best === 1) break;
-    }
+    const targets = this.detected.map(unit => unit.position);
+    const step = closerStep(this.position, this.routes, targets, this.tiles);
     if (step == null) {
-      this.spend(1);
-      this.updateRoutes();
+      // Sleepers have nothing to pursue. Only blocked hunters keep their AP.
+      if (targets.length) this.deferred.push({ unit:this.active, actions:this.actions });
+      this.active.actions = 0;
+      this.routes.clear();
       return;
     }
     this.select(step);
     return this.move();
+  }
+
+  nextRetry() {
+    // New deferrals go to the back and cannot run again in the same pass.
+    if (!this.retryPass?.remaining) {
+      const size = this.deferred.length;
+      if (!size || size === this.retryPass?.size) {
+        this.retryPass = null;
+        this.deferred = [];
+        return;
+      }
+      this.retryPass = { size, remaining:size };
+    }
+    this.retryPass.remaining--;
+    return this.deferred.shift();
   }
 
   endTurn({ pauseForAmbush = false } = {}) {
@@ -534,15 +554,19 @@ export class Battle {
       if (pauseForAmbush && moves.length) return moves;
     }
     this.emerging = [];
-    let next = this.upcoming(1);
-    // Append new actors only at the initiative wrap. They take exactly one
-    // activation each, including sites deferred from an earlier round.
-    if (!next.enemy && this.warnings.length && this.waveTurn < this.turn &&
-        this.units.indexOf(next) <= this.units.indexOf(this.active)) {
+    let next = this.retryPass ? this.living.find(u => !u.enemy) : this.upcoming(1);
+    // Resolve the wave just before initiative wraps back to Finn.
+    if (!next.enemy && this.warnings.length && this.units.indexOf(next) <= this.units.indexOf(this.active)) {
       this.resolveWave();
       next = this.upcoming(1);
     }
     if (this.units.indexOf(next) <= this.units.indexOf(this.active)) {
+      const retry = this.nextRetry();
+      if (retry) {
+        this.active = retry.unit;
+        this.beginTurn(retry.actions);
+        return;
+      }
       this.turn++;
       for (const unit of this.living) if (!unit.enemy) addDailyFatigue(unit);
     }

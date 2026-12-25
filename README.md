@@ -22,7 +22,7 @@ Keep sw.js at the root for full application scope. Update its asset list and cac
 
 ## Finn's Escape
 
-Use the title arrows or left and right keys to switch missions, then press Play. Finn starts alone with 200 ST. Reach the green exit and watch the flashing clouds. Each open site spawns a walker after the original pursuers act. An occupied site stays marked for another round. Use Restart Mission in Options to retry.
+Use the title arrows or left and right keys to switch missions, then press Play. Finn starts alone with 200 ST. Reach the green exit and watch the flashing clouds. Each open site spawns a walker after the original pursuers act. An occupied site loses its spawn permanently when the wave resolves. Use Restart Mission in Options to retry.
 
 See the [first-turn playtest](docs/finns_escape/README.md) and [mission data](src/core/missions.js).
 

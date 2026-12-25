@@ -1,7 +1,24 @@
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/core/tactics.js';
 import { createSave, restoreSave } from '../src/core/save.js';
+
+import { createEscapeMission, escape } from '../src/core/missions.js';
+
+// Replay the documented tutorial scenarios even while the live level is being edited.
+const live = {...escape};
+const reference = createEscapeMission([
+  'Zgggg?gggggg',
+  'Zggggggggggg',
+  'Z..........E',
+  'Z........???',
+  'ZF..........',
+  'Z....?...???',
+  'Zggggggggggg',
+  'Zgggg?g?g?g?',
+]);
+before(() => Object.assign(escape,reference));
+after(() => Object.assign(escape,live));
 
 const camera = {zoomLevel:2, panX:0, panY:0};
 const reload = battle => restoreSave(JSON.parse(JSON.stringify(createSave(battle,camera))),4).battle;
@@ -42,6 +59,18 @@ test('opening board uses road and grass rows, one exit and fixed warning sites',
   assert.ok(!b.routes.has(35));
 });
 
+test('a walker behind a full cordon stays put even with open space on both sides', () => {
+  const b = Battle.escape();
+  const positions = [[5,4], [2,4], [3,4], [4,4], [6,4], [5,3], [5,5], [0,0], [0,1]];
+  positions.forEach(([x,y],i) => b.units[i].position = b.tileAt(x,y).id);
+  b.endTurn();
+  assert.ok(b.routes.has(b.tileAt(2,3).id) && b.routes.has(b.tileAt(2,5).id));
+  assert.equal(b.pursue(), undefined);
+  assert.equal(b.position, b.tileAt(2,4).id);
+  assert.ok(b.actionsComplete);
+  assert.deepEqual(b.deferred,[{unit:b.active,actions:2}]);
+});
+
 test('safe route gets one enemy phase, then can win by two walks or one run',()=>{
   const b = Battle.escape();
   b.select(31);
@@ -50,8 +79,8 @@ test('safe route gets one enemy phase, then can win by two walks or one run',()=
   assert.equal(b.active.stamina,95);
   b.endTurn();
   const order = playEnemies(b);
-  assert.deepEqual(order,b.units.slice(1).map(u=>u.name));
-  assert.equal(order.length,20);
+  assert.deepEqual(order.slice(0,20),b.units.slice(1).map(u=>u.name));
+  assert.deepEqual(order.slice(20),['Zombie Rex']);
   assert.deepEqual([b.active.hp,b.active.stamina,b.turn,b.actions],[100,140,2,3]);
   assert.deepEqual(b.routes.get(35),[32,33,34,35]);
   for (const [actions,cost] of [[2,30],[1,90]]) {
@@ -73,16 +102,19 @@ test('edge sprint gets trapped and interrupted actions resume exactly once',()=>
     assert.ok(b.chooseMovement(3,split));
     b.move();
     b.endTurn();
-    let steps = 0;
+    const spent = new Map();
     while (b.active.enemy && !b.outcome) {
       b = reload(b);
       if (b.actionsComplete) b.endTurn();
       else {
+        const before = b.actions;
         act(b);
-        steps++;
+        const used = b.deferred.some(entry=>entry.unit === b.active) ? 0 : before-b.actions;
+        spent.set(b.active.name,(spent.get(b.active.name) ?? 0)+used);
       }
     }
-    assert.equal(steps,40);
+    assert.equal(spent.size,20);
+    assert.ok([...spent.values()].every(count => count <= 2));
     assert.deepEqual([b.turn,b.active.hp,b.active.stamina,b.adjacent.length,b.routes.size],[2,hp,45,3,0]);
     b.endTurn();
     playEnemies(b);
@@ -90,33 +122,51 @@ test('edge sprint gets trapped and interrupted actions resume exactly once',()=>
   }
 });
 
-test('occupied warning survives undo and save, then resolves on its own tile',()=>{
+test('an occupied warning expires for good, including across saves and later rounds',()=>{
   let b = Battle.escape();
-  b.select(65);
-  b.move();
+  const site = b.tileAt(5,5).id;
+  const sites = [...b.warnings];
+  assert.ok(sites.includes(site));
+  b.select(site);
+  assert.ok(b.move());
   b.undo();
-  assert.equal(b.warnings.length,12);
-  b.select(65);
-  b.move();
-  b.endTurn();
-  playEnemies(b);
-  b = reload(b);
-  assert.deepEqual(b.warnings,[65]);
-  b.select(3);
+  assert.deepEqual(b.warnings,sites);
+  b.select(site);
   assert.ok(b.move());
   b.endTurn();
   while (b.active.enemy && !b.emerging.length && !b.outcome) {
     while (!b.actionsComplete && !b.outcome) act(b);
     b.endTurn();
   }
-  assert.equal(b.emerging.length,1);
-  assert.equal(b.active.position,65);
+  assert.deepEqual(b.arrivals,sites.filter(id => id !== site));
+  assert.deepEqual(b.warnings,[]);
   b = reload(b);
   assert.equal(b.emerging[0],b.active);
-  assert.equal(playEnemies(b).length,1);
-  assert.equal(b.turn,3);
+  assert.deepEqual(b.warnings,[]);
+  playEnemies(b);
+  const count = b.units.length;
+  b = reload(b);
+  b.select(b.tileAt(6,0).id);
+  assert.ok(b.move());
   assert.deepEqual(b.warnings,[]);
   b.endTurn();
-  while (b.active.enemy) b.endTurn();
-  assert.equal(reload(b).units.length,21);
+  playEnemies(b);
+  assert.equal(b.turn,3);
+  b = reload(b);
+  assert.deepEqual(b.warnings,[]);
+  assert.ok(!b.arrivals.includes(site));
+  assert.equal(b.units.length,count);
+});
+
+test('even a wave with every site blocked is consumed once',()=>{
+  const b = Battle.escape();
+  const site = b.warnings[0];
+  b.mission = {...b.mission, warnings:[site]};
+  b.position = site;
+  b.resolveWave();
+  assert.deepEqual(b.warnings,[]);
+  assert.deepEqual(b.arrivals,[]);
+  b.position = b.mission.survivors[0].position;
+  b.resolveWave();
+  assert.deepEqual(b.arrivals,[]);
 });

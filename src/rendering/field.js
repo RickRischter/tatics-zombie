@@ -5,7 +5,7 @@ import { Butterflies } from "./butterflies.js";
 import { bend, treePose, WindParticles } from './wind.js';
 import { dirtTile, sparseTree, fence, backpack, termiteMound } from '../art/objects/ridge.js';
 import { sweatDrops } from '../core/fatigue.js';
-import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, survivor, drawSweat } from '../art/index.js';
+import { box, oval, surface, randomSequence, treeSprite, rockSprite, zombieSprite, zombieLook, zombieSway, survivor, drawSweat } from '../art/index.js';
 import { drawValley } from './valley.js';
 
 // Keep the two original levels and add a wider overview and close-up.
@@ -419,12 +419,14 @@ export class Field {
     if (w>0 && height>0) ctx.drawImage(this.land,x0,y0,w,height,x0,y0,w,height);
     for (const tile of this.exits) {
       const {x,y} = this.positions[tile.id];
+      const down = battle.mission.id === 'finns-escape';
       for (let i=0;i<8;i++) {
-        box(ctx,x-8+i*2,y+5-i,4,3,'#243b33');
-        box(ctx,x-8+i*2,y+4-i,4,2,'#cbff74');
+        const dy = down ? i-4 : 4-i;
+        box(ctx,x-8+i*2,y+dy+1,4,3,'#243b33');
+        box(ctx,x-8+i*2,y+dy,4,2,'#cbff74');
       }
-      box(ctx,x+4,y-3,4,9,'#cbff74');
-      box(ctx,x-5,y-4,13,3,'#cbff74');
+      box(ctx,x+4,y+(down ? -4 : -3),4,9,'#cbff74');
+      box(ctx,x-5,y+(down ? 3 : -4),13,3,'#cbff74');
     }
     for (const id of battle.warnings) this.drawCloud(id,1);
     for (const unit of battle.emerging) this.drawCloud(unit.position,1-this.emergence);
@@ -543,10 +545,12 @@ export class Field {
       const dx = impact.x - player.x, dy = impact.y - player.y;
       const { lunge, recoil } = pose;
       for (const actor of actors) {
-        if (actor.unit === victim && victim.position !== effect.impactId) {
+        const origin = actor.unit === effect.offense?.second ? this.positions[effect.offense.displacement[0]] :
+          actor.unit === victim && victim.position !== effect.impactId ? impact : null;
+        if (origin) {
           const slide = clamp((effect.progress-contact)/.34,0,1);
-          actor.x = Math.round(impact.x + (actor.x-impact.x)*slide);
-          actor.y = Math.round(impact.y + (actor.y-impact.y)*slide);
+          actor.x = Math.round(origin.x + (actor.x-origin.x)*slide);
+          actor.y = Math.round(origin.y + (actor.y-origin.y)*slide);
         }
         const shift = actor.unit === battle.active ? lunge : actor.unit === victim ? recoil : 0;
         actor.x += Math.round(dx * shift);
@@ -585,13 +589,13 @@ export class Field {
         ring(ctx, x, y, unit === victim ? '#ffdc61' : unit.enemy ? '#ff7565' : unit === battle.active ? '#8dfaff' : '#e2e7f8');
         if (unit.enemy) {
           const idle = !step && !lift && !(walk && unit === battle.active) && !effect;
-          const phase = battle.units.indexOf(unit) * 2.4;
-          const sway = idle ? 2 * Math.sin(this.tick * 2.1 + phase) : 0;
+          const look = zombieLook(unit);
+          const sway = idle ? zombieSway(look,this.tick) : 0;
           const attacking = effect && unit === battle.active;
           const bite = attacking && effect.attack.kind === 'bite';
           const lean = bite ? Math.round(pose.reach * clamp(impact.y-y, -4, 5)) : 0;
           zombieSprite(ctx, x, y - lift, direction, step, lean, true,
-            bite ? pose.reach*3 : sway, bite ? pose.jaw : 0, attacking);
+            bite ? pose.reach*3 : sway, bite ? pose.jaw : 0, attacking, look);
         }
         else {
           const picking = unit === battle.active && this.pickup != null;

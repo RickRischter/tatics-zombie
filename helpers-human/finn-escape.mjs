@@ -23,7 +23,7 @@ for (const tile of initial.tiles) {
     const committed = finn.stamina;
     const activated = new Set();
     while (battle.active.enemy && !battle.outcome) {
-      assert.ok(!activated.has(battle.active));
+      if (!battle.retryPass) assert.ok(!activated.has(battle.active));
       activated.add(battle.active);
       while (!battle.actionsComplete && !battle.outcome) {
         const target = battle.targets[0];

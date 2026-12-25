@@ -16,7 +16,7 @@ import { opening } from './src/rendering/opening.js';
 import { missions, meadow, escape } from './src/core/missions.js';
 import { Battle, initialZombieCount, maxZombieCount, clampZombieCount } from './src/core/tactics.js';
 import { Field, zoomLevels, pinchStep } from './src/rendering/field.js';
-import { survivor, zombieSprite } from './src/art/index.js';
+import { survivor, zombieSprite, zombieLook } from './src/art/index.js';
 
 const byId = id => document.getElementById(id);
 const title = byId('title'), game = byId('game');
@@ -53,7 +53,7 @@ function drawPortrait(canvas, unit) {
   portrait.fillRect(0, 0, 29, 29);
   portrait.fillStyle = unit.enemy ? '#512e48' : lia ? '#45316a' : '#315372';
   for (let i = 0; i < 29; i++) portrait.fillRect(0, 28 - i, i, 1);
-  if (unit.enemy) return zombieSprite(portrait, 14, 38, 1, 0, 0, true);
+  if (unit.enemy) return zombieSprite(portrait, 14, 38, 1, 0, 0, true, 0, 0, false, zombieLook(unit));
   survivor(portrait, 14, 38, 1, false, 0, 0, unit.name);
 }
 
@@ -259,7 +259,7 @@ function showForecast(hit) {
   byId('loss').style.width = (hit.damage / target.maxHp * 100) + '%';
   byId('power').textContent = hit.damage + ' DMG';
   const offense = effect ? effect.offense : hit.attack;
-  byId('accuracy').textContent = offense?.push ? 'Push ' + offense.displacement.length + '/' + offense.push :
+  byId('accuracy').textContent = offense?.second ? 'Push 2 × 1' : offense?.push ? 'Push ' + offense.displacement.length + '/' + offense.push :
     hit.defense ? hit.defense.name : hit.valid ? '100% HIT' : 'Unavailable';
 }
 
@@ -592,17 +592,22 @@ function returnToTitle() {
 
 let enemyDelay = 0;
 function enemyAction() {
-  if (battle.actionsComplete) return advance();
+  if (!startEnemyAction()) advance();
+}
+
+function startEnemyAction() {
+  if (battle.actionsComplete) return false;
   const target = battle.targets[0];
   if (target) {
     battle.select(target.position);
     director.aimEnemy(battle,target);
     enemyDelay = pace.aim;
-    return;
+    return true;
   }
   const steps = battle.pursue();
-  if (steps) walk = { steps, progress:0 };
-  else enemyDelay = pace.idle;
+  if (!steps) return false;
+  walk = { steps, progress:0 };
+  return true;
 }
 
 function advance() {
@@ -610,18 +615,19 @@ function advance() {
   field.cursor = null;
   autoEndElapsed = 0;
   resetBoardInput();
+  // Skip blocked walkers synchronously, before updating the visible turn order.
   do {
     const moves = battle.endTurn({ pauseForAmbush:true });
     if (moves) return startAmbush(moves);
-  } while (battle.active.enemy && !battle.prey && !battle.outcome);
+    director.turn(battle);
+  } while (battle.active.enemy && !battle.outcome && !battle.emerging.length && !startEnemyAction());
   field.hover = null;
   showOrder();
-  director.turn(battle);
   if (battle.emerging.length) {
     field.emergence = 0;
     addVoices(battle.emerging);
     if (battle.mission.overview && field.zoomLevel <= 2) field.overview();
-  } else if (battle.active.enemy && !battle.outcome) enemyAction();
+  }
 }
 
 function strike() {
@@ -631,7 +637,7 @@ function strike() {
   const focal = hit.target.position === hit.impactId ? hit.target : {position:hit.impactId};
   effect = { ...hit, offense:hit.attack, attack, progress:0, timing:director.strike(battle,focal,pace.strike/attack.speed) };
   const label = hit.defense?.counter ? 'Counter −' + hit.defense.counter :
-    hit.defense && !hit.damage ? 'Blocked' : hit.attack?.push && !hit.damage ? 'Push ' + hit.attack.displacement.length : '−' + hit.damage;
+    hit.defense && !hit.damage ? 'Blocked' : hit.attack?.second ? 'Push 2 × 1' : hit.attack?.push && !hit.damage ? 'Push ' + hit.attack.displacement.length : '−' + hit.damage;
   damage.innerHTML = label + (!hit.after || !battle.active.hp ? ' <strong>KO</strong>' : '');
   if (!hit.after || !battle.active.hp) showOrder();
 }

@@ -2,14 +2,14 @@ import * as ridge from './meadow-ridge.js';
 import { balance } from './fatigue.js';
 
 export const escapeLayout = [
-  'Zgggg?gggggg',
-  'Zggggggggggg',
-  'Z..........E',
-  'Z........???',
-  'ZF..........',
-  'Z....?...???',
-  'Zggggggggggg',
-  'Zgggg?g?g?g?',
+  'Zgggggg???gggg',
+  'Zggggggggggggg',
+  'Z.............',
+  'Z........????.',
+  'ZF........???.',
+  'Z....?...???..',
+  'Zggggggg???ggE',
+  'Zgggg?????gggg',
 ];
 
 function board(layout, terrain) {
@@ -23,24 +23,28 @@ function board(layout, terrain) {
   return { width, rows, tiles, tileAt };
 }
 
-const escapeBoard = board(escapeLayout, (x,y,mark) => ({
-  height: 0, dirt: y >= 2 && y <= 5, exit: mark === 'E',
-}));
-const markers = symbol => escapeBoard.tiles.filter(t => escapeLayout[t.y][t.x] === symbol).map(t => t.id);
+export function createEscapeMission(layout) {
+  const escapeBoard = board(layout, (x,y,mark) => ({
+    height: 0, dirt: y >= 2 && y <= 5, exit: mark === 'E',
+  }));
+  const markers = symbol => escapeBoard.tiles.filter(t => layout[t.y][t.x] === symbol).map(t => t.id);
 
-export const escape = {
-  ...escapeBoard, overview:true,
-  id: 'finns-escape', name: "Finn's Escape", version: 1,
-  objective: 'Reach the green exit.',
-  dialogue: [
-    "There's a whole horde behind me. I've got to keep moving.",
-    "Wait... more of them up ahead. I'd better keep my distance for now.",
-    "Zombies will appear on the flashing tiles after your turn. Keep your distance and save enough stamina to escape.",
-  ],
-  survivors: [{name:'Finn', hp:balance.survivor.hp, position:markers('F')[0], facing:1}],
-  deployment: markers('Z'), warnings: markers('?'), detectionRadius: Infinity,
-  ambush: [],
-};
+  return {
+    ...escapeBoard, overview:true,
+    id: 'finns-escape', name: "Finn's Escape", version: 1,
+    objective: 'Reach the green exit.',
+    dialogue: [
+      "There's a whole horde behind me. I've got to keep moving.",
+      "Wait... more of them up ahead. I'd better keep my distance for now.",
+      "Zombies will appear on the flashing tiles after your turn. Keep your distance and save enough stamina to escape.",
+    ],
+    survivors: [{name:'Finn', hp:balance.survivor.hp, position:markers('F')[0], facing:1}],
+    deployment: markers('Z'), warnings: markers('?'), detectionRadius: Infinity,
+    ambush: [],
+  };
+}
+
+export const escape = createEscapeMission(escapeLayout);
 
 export const meadow = {
   ...board(ridge.layout, ridge.terrain),
